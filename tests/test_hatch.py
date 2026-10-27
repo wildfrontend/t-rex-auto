@@ -16,6 +16,7 @@ from dino_bot.hatch import (
     read_hatch_cooldown_seconds,
 )
 from dino_bot.models import BoundingBox, Detection, Frame
+from dino_bot.overlays import CONFIRM_NO, CONFIRM_YES
 
 REPO = Path(__file__).resolve().parent.parent
 GLYPHS = REPO / "assets" / "hatch" / "digits"
@@ -374,6 +375,25 @@ def _manifest_detections(image: np.ndarray) -> list[Detection]:
         nms_iou=0.3,
     )
     return detector.detect(Frame(image))
+
+
+def test_gold_ticket_confirm_dialog_is_recognized() -> None:
+    # S13 2026-10-27: the dialog's yes button turned blue with a ticket count,
+    # so neither older variant matched and every boost tap went unverified.
+    found = {
+        item.type: item
+        for item in _manifest_detections(
+            _fixture("incubator-gold-ticket-confirm-v3.jpg")
+        )
+    }
+
+    assert CONFIRM_YES in found
+    assert CONFIRM_NO in found
+    assert found[CONFIRM_YES].x < found[CONFIRM_NO].x
+    # The incubator without the dialog must not show a confirm button.
+    assert not {
+        item.type for item in _manifest_detections(_fixture("incubator-v3-ready.jpg"))
+    } & {CONFIRM_YES, CONFIRM_NO}
 
 
 def test_v3_incubator_reads_timers_without_permanent_boost_bar() -> None:

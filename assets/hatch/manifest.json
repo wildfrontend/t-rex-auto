@@ -295,6 +295,16 @@
       "threshold": 0.9
     },
     {
+      "type": "hatch_confirm_yes",
+      "file": "templates/hatch-confirm-yes-ticket-v3.png",
+      "threshold": 0.9
+    },
+    {
+      "type": "hatch_confirm_no",
+      "file": "templates/hatch-confirm-no-v3.png",
+      "threshold": 0.9
+    },
+    {
       "type": "hatch_cooldown_boost_ready",
       "file": "templates/hatch-cooldown-boost-ready.png",
       "threshold": 0.88
