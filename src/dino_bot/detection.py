@@ -900,7 +900,14 @@ class StartupGrowthResultDetector:
         if centred_layout and not legacy_layout:
             shortcut_layout = "centered_nest"
             shortcut_point = (450.0, 1270.0)
-            growth_result_point = shortcut_point
+            # The centred layout offers only the nest shortcut, so the point
+            # that dismisses the card is not a button at all: it is the dimmed
+            # margin beside it (full_hatch.NEST_MASK_POINT). Hunt mode taps this
+            # detection's own x/y, so pointing it at shortcut_point used to open
+            # 「我的巢」 - a panel the hunting vocabulary cannot leave - and the
+            # run span until retries ran out. Full-hatch is unaffected: it reads
+            # shortcut_point from the metadata below, never this coordinate.
+            growth_result_point = (50.0, 800.0)
             button_ratio = centred_green_ratio
         else:
             shortcut_layout = "legacy_dual"
