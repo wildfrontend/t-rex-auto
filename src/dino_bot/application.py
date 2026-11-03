@@ -51,6 +51,7 @@ from .stalls import (
     StallSnapshotWriter,
 )
 from .tag_labels import TagLabelOcrDetector, custom_tag_names, ocr_available
+from .timer_hatch import TimerHatchPlanner
 from .verification import TargetChangedVerifier
 
 
@@ -377,7 +378,7 @@ def _create_hatch_engine(
             ),
             "cooldown cycle | handoff=30s"
             if hunt_during_cooldown
-            else "hatch-only cycle | no hunting",
+            else "low-power timer cycle | no hunting",
         )
     elif hunt_during_cooldown:
         logger.info(
@@ -531,7 +532,9 @@ def _create_hatch_engine(
         hatch_inventory = HatchBoostInventoryStore(
             config.root / "data" / "stats.sqlite3"
         )
-        full_planner = FullHatchPlanner(
+        timer_only = enabled_stages is not None and not hunt_during_cooldown
+        planner_type = TimerHatchPlanner if timer_only else FullHatchPlanner
+        full_planner = planner_type(
             DigitReader(hatch.manifest.parent / "digits"),
             egg_pile_point=(hatch.egg_pile[0], hatch.egg_pile[1]),
             reference_width=hatch.reference_width,
@@ -568,6 +571,10 @@ def _create_hatch_engine(
             stage_scoped_scan=config.planner.stage_scoped_scan,
             standalone_stage=standalone_stage,
             enabled_stages=enabled_stages,
+            **(
+                {"collect_max_interval_seconds": hatch.collect_max_interval_seconds}
+                if timer_only else {}
+            ),
             logger=logger,
         )
         planner = (

@@ -198,7 +198,7 @@ function render(data) {
       ? "適用於自動孵蛋與自訂循環模式"
     : boostWait > 0
       ? `最早可再檢查：${Math.floor(boostWait / 60)} 分 ${boostWait % 60} 秒${inventory.waiting_reason ? `（${inventory.waiting_reason}）` : ""}`
-      : "等待正常開啟孵化器時檢查（不中斷狩獵）";
+      : "等待孵化器檢查；計時模式會在到期時自動檢查";
   const tuning = data.hatch_tuning || {};
   $("capacityLimitValue").textContent = tuning.capacity_limit ?? "—";
   $("cullThresholdValue").textContent = tuning.cull_threshold ?? "—";
@@ -209,7 +209,7 @@ function render(data) {
     .filter((stage) => selectedStages.has(stage));
   $("customWorkflowSummary").textContent = orderedStages
     .map((stage) => customWorkflowStageLabels[stage])
-    .join(" → ");
+    .join(" → ") + (selectedStages.has("hunt") ? "" : "（低耗能計時）");
   const timingLabel = tuning.hatch_timing === "batch" ? "整批（等最慢那顆）" : "最快那顆";
   const collectMinutes = Math.round(Number(tuning.collect_max_interval_seconds ?? 900) / 60);
   $("hatchTimingSummary").textContent = `${timingLabel}・收巢蛋${

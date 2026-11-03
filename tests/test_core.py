@@ -186,10 +186,10 @@ def test_config_rejects_unsafe_custom_workflow(
         load_config(config_file)
 
 
-def test_config_rejects_a_workflow_that_cannot_clear_a_full_nest(
+def test_config_accepts_timer_workflow_without_cave_or_hunt(
     tmp_path: Path,
 ) -> None:
-    """Without cave or hunt a full nest blocks hatching with no way back."""
+    """A timer-only workflow stops safely if it reaches the population limit."""
 
     config_file = tmp_path / "config.json"
     config_file.write_text(
@@ -197,13 +197,14 @@ def test_config_rejects_a_workflow_that_cannot_clear_a_full_nest(
         encoding="utf-8",
     )
 
-    with pytest.raises(ConfigError, match="cave or hunt"):
-        load_config(config_file)
+    assert load_config(config_file).workflow.custom_stages == ("mass", "collect", "hatch")
 
 
 @pytest.mark.parametrize(
     "stages",
     [
+        ["collect", "hatch"],
+        ["hatch"],
         ["collect", "cave", "hatch"],
         ["cave", "hatch"],
         ["mass", "collect", "cave", "hatch"],
