@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import sys
 from dataclasses import replace
@@ -446,6 +447,16 @@ def main(argv: list[str] | None = None) -> int:
             server.serve_forever(open_browser=bool(args.open_browser))
         except KeyboardInterrupt:
             server.close()
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE:
+                raise
+            print(
+                f"連接埠 {port} 已被占用，儀表板未啟動。"
+                "請關閉舊版儀表板的終端機視窗後重試，"
+                "或使用 --port 指定其他連接埠。",
+                file=sys.stderr,
+            )
+            return 1
         return 0
     if args.command == "benchmark":
         if args.backend:

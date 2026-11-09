@@ -208,6 +208,26 @@ def test_dashboard_serves_assets_overview_and_health(tmp_path: Path) -> None:
     assert overview["hatch_boost_inventory"]["enabled"] is False
 
 
+def test_dashboard_cli_reports_an_occupied_port(tmp_path, capsys):
+    from dino_bot.cli import main
+
+    config = tmp_path / "config.json"
+    config.write_text("{}", encoding="utf-8")
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        result = main(["--config", str(config), "dashboard", "--port", str(port)])
+        assert listener.getsockname()[1] == port
+
+    assert result == 1
+    error = capsys.readouterr().err
+    assert str(port) in error
+    assert "請關閉舊版儀表板" in error
+    assert "--port" in error
+    assert "Traceback" not in error
+
+
 def test_dashboard_updates_local_boost_inventory(tmp_path: Path) -> None:
     assets = tmp_path / "assets"
     write_assets(assets)
