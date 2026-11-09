@@ -25,6 +25,7 @@ def write_assets(root: Path) -> None:
     (root / "index.html").write_text("<h1>dashboard</h1>", encoding="utf-8")
     (root / "dashboard.css").write_text("body{}", encoding="utf-8")
     (root / "dashboard.js").write_text("", encoding="utf-8")
+    (root / "i18n.js").write_text("window.DinoI18n = {};", encoding="utf-8")
 
 
 def test_dashboard_prefers_live_workflow_over_truncated_logs(tmp_path, monkeypatch):
@@ -183,12 +184,16 @@ def test_dashboard_serves_assets_overview_and_health(tmp_path: Path) -> None:
     with server:
         with urlopen(server.url, timeout=2) as response:  # noqa: S310
             html = response.read().decode()
+        with urlopen(f"{server.url}/i18n.js", timeout=2) as response:  # noqa: S310
+            i18n = response.read().decode()
+            assert response.headers.get_content_type() == "text/javascript"
         with urlopen(f"{server.url}/api/health", timeout=2) as response:  # noqa: S310
             health = json.load(response)
         with urlopen(f"{server.url}/api/overview", timeout=2) as response:  # noqa: S310
             overview = json.load(response)
 
     assert "dashboard" in html
+    assert "DinoI18n" in i18n
     assert health == {
         "ok": True,
         "service": "dino-dashboard",

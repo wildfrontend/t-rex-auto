@@ -186,7 +186,7 @@ class PlannerConfig:
     # How far from the viewport center a dinosaur may sit and still be worth
     # tapping. Beyond it the tap mostly just recenters the map without opening
     # the hunt panel. 0 disables the limit.
-    max_center_distance_px: float = 600.0
+    max_center_distance_px: float = 500.0
     bottom_exclusion_px: int = 180
     exclusion_zones: tuple[ExclusionZone, ...] = ()
     retry_exhausted_cooldown_ms: int = 60_000
@@ -752,7 +752,7 @@ def load_config(path: str | Path = "config.json") -> AppConfig:
                 planner_data.get("map_settle_max_frames", 12)
             ),
             max_center_distance_px=float(
-                planner_data.get("max_center_distance_px", 600)
+                planner_data.get("max_center_distance_px", 500)
             ),
             bottom_exclusion_px=int(planner_data.get("bottom_exclusion_px", 180)),
             exclusion_zones=_exclusion_zones(planner_data),

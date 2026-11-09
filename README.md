@@ -6,8 +6,10 @@
 目前完成 Auto Hunt MVP：辨識恐龍、選擇最大隊伍、發動狩獵並驗證結果。後續功能以
 Feature 方式加入，不需要修改核心狀態機。
 
-目前版本：`v0.0.82`。各操作連續耗盡重試時會依序執行局部處理、階段安全恢復與遊戲
-重啟；重啟三次仍再次失敗時安全停止 Bot，成功狩獵或領取孵化結果則重設自救計數。
+目前版本：`v0.1.1`。各操作連續耗盡重試時會依序執行局部處理、階段安全恢復與遊戲
+重啟；所有自動重啟共用三次上限，仍無有效進度時關閉遊戲並停止 Bot，成功狩獵或
+領取孵化結果才重設自救計數。無法判斷畫面且流程持續無回應時，超過既有等待期限
+會直接關閉遊戲並停止 Bot，不再由無進度看門狗反覆重啟。
 狩獵恐龍的點擊位置已移入身體區域；點擊失敗時直接重用最後一張驗證畫面重新辨識與
 補點，不再重新截圖，也不會在持續找到目標時強制執行昂貴的完整模板掃描。失敗前後
 畫面會限頻保存在 `logs/stalls` 供後續校正。孵蛋流程首次讀到
@@ -252,6 +254,10 @@ Dashboard 會在目前 CMD 視窗前景執行並開啟瀏覽器；純狩獵、�
 安全停止、重啟與診斷都從網頁操作。關閉 CMD 視窗或按 `Ctrl+C` 即可停止
 Dashboard，不建立登入啟動項或隱藏 watcher。
 
+Dashboard 右上角可切換「繁體中文／日本語」，瀏覽器會記住選擇；首次開啟會依
+瀏覽器語言選擇日文，其他語言預設繁體中文。切換介面語言會保留未儲存的設定。
+巢穴標籤名稱仍應填寫遊戲內的實際文字，介面語言不會變更遊戲語言或辨識素材。
+
 `fast` 是預設值，使用 300/900/1200 ms 的選恐龍、狩獵、確認期限；
 `safe` 使用 1500/5000/3000 ms，適合反應較慢的電腦。
 
@@ -386,11 +392,13 @@ D:\DinoMutantBot\python\python.exe `
   與 4.4%），所以 20 代事件只佔約 52 MB。最新的一代刻意不壓縮，診斷包的
   `events-*.jsonl` 與 `20*.log` 兩個 glob 才能照舊運作，也不會誤把壓縮檔當文字讀。
   世代編號愈大愈舊（`.1` 最新）。
-- `planner.max_center_distance_px`: 恐龍離畫面中心超過多少像素就不點，預設 600，設 0 停用。
+- `planner.max_center_distance_px`: 恐龍離畫面中心超過多少像素就不點，預設 500，設 0 停用。
   點下恐龍會讓地圖置中到牠身上，所以這個距離就是地圖要移動的量；移動愈大，那一下愈常
   只把地圖拉過去而沒有打開狩獵面板。實測 161 分鐘 1251 次點擊：300 px 內成功率 86%、
   300–500 px 69%、500 px 外只剩 21%，600 px 外的 31 次點擊只換到 2 次狩獵。調小會更
-  保守（白工更少，但供給不足時會更早觸發重置）。被擋下的候選在 `plan` 事件裡記為
+  保守（白工更少，但供給不足時會更早觸發重置）。11/09 S9 紀錄中，首次點擊在
+  300 px 內成功率 97.6%，300–500 px 為 76.8%，500 px 外只有 23.8%，因此預設
+  上限調整為 500 px。被擋下的候選在 `plan` 事件裡記為
   `center_distance`。
 - `planner.stalled_recenter_seconds`: 在採集地圖連續多少秒沒有安全目標後重置視野，預設 10。
   用秒數而非幀數，是因為一次掃描的成本會隨主機負載在 1080–3668 ms 之間浮動，同樣「4 幀」
@@ -443,10 +451,14 @@ D:\DinoMutantBot\python\python.exe `
 - `post_action_delays.target_too_strong`: 關閉過強目標後的等待時間，預設
   `300000` ms（5 分鐘）。
 - `recovery.black_screen_timeout_seconds`: 持續黑畫面多久後重啟遊戲，預設 `45` 秒。
+- `recovery.no_hunt_progress_timeout_seconds`: 流程持續無回應多久後關閉遊戲並停止 Bot，
+  預設 `90` 秒；正常的計時冷卻與仍在推進的孵化流程保留原本等待處理。
 - `recovery.restart_cooldown_seconds`: 兩次遊戲重啟的最短間隔，預設 `90` 秒。
 - `recovery.action_failure_stage_threshold`: 同一階段／行為耗盡幾輪重試後執行安全階段恢復，預設 `2`。
 - `recovery.action_failure_restart_threshold`: 同一階段／行為耗盡幾輪重試後重啟遊戲，預設 `3`。
-- `recovery.max_restarts_without_progress`: 行為失敗升級鏈在沒有完成狩獵或孵蛋里程碑時最多重啟幾次，預設 `3`；再失敗會安全停止 Bot。
+- `recovery.max_restarts_without_progress`: 在沒有完成狩獵或孵蛋里程碑時，所有自動恢復
+  共用的重啟次數上限，預設 `3`；耗盡後再次要求自動重啟時會關閉遊戲並停止 Bot。
+  啟動失敗也會消耗次數。使用者手動重啟不消耗此上限。
 - `workflow.max_cycles`: 完整「狩獵、信箱收取、關閉」流程次數；`0` 代表持續執行。
 - `workflow.custom_stages`: Dashboard「自訂循環」選取的階段。預設為
   `collect → hatch → hunt`；只有 `hatch` 是必要階段。
@@ -476,6 +488,12 @@ PYTHONPATH=/tmp/t-rex-auto-deps:src python3 -m ruff check --no-cache .
 ```
 
 若已安裝 `python3.12-venv`，則可使用標準 `.venv` 與 `pip install -e '.[dev]'`。
+
+Dashboard 的語言預設、切換、翻譯完整性與訊息參數可使用 Node.js 內建測試執行：
+
+```bash
+node --test tests/dashboard_i18n.test.mjs
+```
 
 ## 擴充功能
 

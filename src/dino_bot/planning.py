@@ -284,7 +284,7 @@ class HuntPlanner(TargetPlanner):
         map_settle_tolerance_px: float = 20.0,
         map_settle_max_frames: int = 12,
         safe_margin: int = 80,
-        max_center_distance_px: float = 600.0,
+        max_center_distance_px: float = 500.0,
         bottom_exclusion_px: int = 180,
         exclusion_zones: Sequence[ExclusionZone] = (),
         action_cooldowns_ms: dict[str, int] | None = None,

@@ -37,6 +37,14 @@ if (Test-Path $PythonRoot) {
 Expand-Archive -Path $Archive -DestinationPath $PythonRoot
 Copy-Item (Join-Path $PSScriptRoot "python312._pth") (Join-Path $PythonRoot "python312._pth")
 
+# Local VC++ DLLs let OCR load without a machine-wide runtime installation.
+$VcRuntime = Join-Path $PSScriptRoot "vc-runtime"
+if (Test-Path $VcRuntime) {
+    $PythonDirectory = Split-Path -Parent $PythonExecutable
+    Copy-Item (Join-Path $VcRuntime "*.dll") $PythonDirectory -Force
+    Copy-Item (Join-Path $VcRuntime "license.rtf") (Join-Path $PythonDirectory "vc-runtime-license.rtf") -Force
+}
+
 Invoke-WebRequest -UseBasicParsing -Uri "https://bootstrap.pypa.io/get-pip.py" -OutFile $Bootstrap
 Invoke-Python "pip bootstrap" @($Bootstrap, "--disable-pip-version-check")
 Invoke-Python "pip upgrade" @("-m", "pip", "install", "--upgrade", "pip")

@@ -25,6 +25,14 @@ if (-not (Test-Path $PythonExecutable)) {
 }
 
 New-Item -ItemType Directory -Force -Path $RuntimeRoot | Out-Null
+
+# Local VC++ DLLs let OCR load without a machine-wide runtime installation.
+$VcRuntime = Join-Path $PSScriptRoot "vc-runtime"
+if (Test-Path $VcRuntime) {
+    $PythonDirectory = Split-Path -Parent $PythonExecutable
+    Copy-Item (Join-Path $VcRuntime "*.dll") $PythonDirectory -Force
+    Copy-Item (Join-Path $VcRuntime "license.rtf") (Join-Path $PythonDirectory "vc-runtime-license.rtf") -Force
+}
 Invoke-Python "pip upgrade" @("-m", "pip", "install", "--upgrade", "pip")
 Invoke-Python "dependency install" @(
     "-m", "pip", "install",

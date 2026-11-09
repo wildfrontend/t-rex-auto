@@ -59,6 +59,10 @@ cp -a \
   "${project_root}/scripts/windows/watch-running-bot.ps1" \
   "${package_app}/scripts/"
 
+vc_runtime="$(python3 "${project_root}/scripts/windows/prepare-vc-runtime.py" "${project_root}/.runtime-windows")"
+mkdir -p "${package_app}/scripts/vc-runtime"
+cp -a "${vc_runtime}/." "${package_app}/scripts/vc-runtime/"
+
 cp -a "${project_root}/scripts/windows/start-dashboard.cmd" "${package_root}/start-dashboard.cmd"
 cp -a "${project_root}/instances.json" "${package_root}/instances.json"
 cp -a "${project_root}/使用教學.md" "${package_root}/使用教學.md"

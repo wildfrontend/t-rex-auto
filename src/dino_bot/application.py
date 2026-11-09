@@ -197,6 +197,7 @@ def _create_hunt_engine(config: AppConfig, *, verbose: bool = False) -> BotEngin
             mean_threshold=config.recovery.black_mean_threshold,
             cooldown_seconds=config.recovery.restart_cooldown_seconds,
             launch_wait_seconds=config.recovery.launch_wait_seconds,
+            max_restarts_without_progress=config.recovery.max_restarts_without_progress,
         )
         hunt_progress_recovery = HuntProgressWatchdog(
             runtime_recovery,
@@ -716,6 +717,7 @@ def _create_hatch_engine(
             mean_threshold=config.recovery.black_mean_threshold,
             cooldown_seconds=config.recovery.restart_cooldown_seconds,
             launch_wait_seconds=config.recovery.launch_wait_seconds,
+            max_restarts_without_progress=config.recovery.max_restarts_without_progress,
         )
     # Only the modes that actually hunt get the watchdog; see the note in this
     # function's docstring for why a pure hatch session must not have it.

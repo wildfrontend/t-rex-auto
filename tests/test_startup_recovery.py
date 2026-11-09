@@ -114,7 +114,9 @@ def test_startup_growth_result_detects_new_centred_nest_shortcut() -> None:
     assert len(detections) == 1
     detection = detections[0]
     assert detection.type == "startup_growth_result_back"
-    assert (detection.x, detection.y) == (450, 1270)
+    # The nest shortcut is recorded for hatch mode; hunt mode dismisses the
+    # card through its backdrop so it does not accidentally enter My Nest.
+    assert (detection.x, detection.y) == (50, 800)
     assert detection.metadata["shortcut_layout"] == "centered_nest"
     assert detection.metadata["shortcut_point"] == (450.0, 1270.0)
 

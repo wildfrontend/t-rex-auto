@@ -47,6 +47,7 @@ class BlackScreenRecovery:
         mean_threshold: float = 2.0,
         cooldown_seconds: float = 90.0,
         launch_wait_seconds: float = 15.0,
+        max_restarts_without_progress: int = 3,
         clock: Callable[[], float] = time.monotonic,
         sleeper: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -56,12 +57,21 @@ class BlackScreenRecovery:
         self.mean_threshold = mean_threshold
         self.cooldown_seconds = cooldown_seconds
         self.launch_wait_seconds = launch_wait_seconds
+        self.max_restarts_without_progress = max(1, max_restarts_without_progress)
         self.clock = clock
         self.sleeper = sleeper
         self._black_since: float | None = None
         self._last_restart_at: float | None = None
         self._is_black = False
         self._deferred_reasons: set[str] = set()
+        self._restarts_without_progress = 0
+        self.stop_requested = False
+        self.stop_reason = ""
+
+    def on_progress(self) -> None:
+        """Only a productive milestone replenishes the automatic restart budget."""
+
+        self._restarts_without_progress = 0
 
     @property
     def is_black(self) -> bool:
@@ -115,7 +125,17 @@ class BlackScreenRecovery:
         reason_key: str,
         bypass_cooldown: bool = False,
     ) -> bool:
-        """Restart the configured app while sharing one cross-cause cooldown."""
+        """Share a cooldown and a finite budget across all automatic restart causes."""
+
+        manual = reason_key == "manual_control"
+        if self.stop_requested:
+            return False
+        if not manual and self._restarts_without_progress >= self.max_restarts_without_progress:
+            self.stop_requested = True
+            self.stop_reason = f"automatic restart limit reached without progress: {reason}"
+            self.logger.error("Recovery | %s; stopping game and bot", self.stop_reason)
+            self.request_stop(self.stop_reason)
+            return False
 
         now = self.clock()
         if (
@@ -134,6 +154,10 @@ class BlackScreenRecovery:
                 self._deferred_reasons.add(reason_key)
             return False
 
+        if not manual:
+            # Failed launches spend the budget too; a broken transport must
+            # not turn unsuccessful restarts into an unlimited retry loop.
+            self._restarts_without_progress += 1
         self.logger.error("Recovery | %s; restarting game app", reason)
         try:
             self.restarter.restart()
@@ -169,7 +193,7 @@ class BlackScreenRecovery:
 
 
 class HuntProgressWatchdog:
-    """Restart the app after sustained lack of *completed* hunts.
+    """Close the game and stop the bot when its workflow remains unresponsive.
 
     Progress is the confirmed-hunt event reported by ``on_hunt_completed``, not
     anything visible on screen. Screen-derived proxies all fail the same way: a
@@ -232,6 +256,8 @@ class HuntProgressWatchdog:
         self._stalled_since: float | None = None
         self._suspended_since: float | None = None
         self._warned = False
+        self.stop_requested = False
+        self.stop_reason = ""
 
     def reset(self) -> None:
         self._stalled_since = None
@@ -308,6 +334,8 @@ class HuntProgressWatchdog:
         *,
         cooldown_ms: int = 0,
     ) -> bool:
+        if self.stop_requested:
+            return True
         if self.timeout_seconds <= 0:
             return False
 
@@ -389,10 +417,12 @@ class HuntProgressWatchdog:
                 )
             return False
 
-        restarted = self.runtime_recovery.request_restart(
-            f"no confirmed hunt for {stalled_seconds:.0f}s",
-            reason_key="no_hunt_progress",
+        self.stop_requested = True
+        self.stop_reason = f"workflow unresponsive for {stalled_seconds:.0f}s"
+        self.logger.error(
+            "Recovery | %s; stopping game and bot without restarting", self.stop_reason,
         )
-        if restarted:
-            self.reset()
-        return restarted
+        # Stop the bot even if force-stop fails. Retrying an unknown screen
+        # or launching the game again would recreate the same deadlock.
+        self.runtime_recovery.request_stop(self.stop_reason)
+        return True

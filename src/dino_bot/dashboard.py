@@ -2139,6 +2139,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             self._send_asset("dashboard.css")
         elif path == "/dashboard.js":
             self._send_asset("dashboard.js")
+        elif path == "/i18n.js":
+            self._send_asset("i18n.js")
         elif path == "/api/health":
             self._send_json(
                 200,

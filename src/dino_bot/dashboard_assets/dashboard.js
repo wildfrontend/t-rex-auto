@@ -1,3 +1,4 @@
+const { t } = window.DinoI18n;
 const $ = (id) => document.getElementById(id);
 const eventNames = {
   hunt: "成功狩獵",
@@ -21,6 +22,16 @@ const customWorkflowStageLabels = {
   hatch: "孵蛋",
   hunt: "狩獵",
 };
+const statusStageLabels = {
+  not_started: "尚未開始", stopped: "已停止", recovering: "恢復中",
+  waiting_for_picture: "等待畫面", verifying: "驗證中", executing: "執行操作",
+  retrying: "重試中", planning: "規劃中", scanning: "掃描中", starting: "啟動中",
+  active: "執行中",
+};
+
+function statusStage(stage) {
+  return t(statusStageLabels[stage] || stage || "—");
+}
 
 function setCounter(name, value) {
   const data = value || { session: 0, today: 0, total: 0 };
@@ -31,10 +42,10 @@ function setCounter(name, value) {
 
 function setRecord(name, record) {
   const key = name[0].toUpperCase() + name.slice(1);
-  $("record" + key).textContent = record ? record.value.toLocaleString() : "—";
+  $("record" + key).textContent = record ? record.value.toLocaleString(DinoI18n.locale) : "—";
   $("record" + key + "Meta").textContent = record
-    ? `${record.tag || "已讀取"} · ${record.occurred_at.replace("T", " ")}`
-    : "尚無資料";
+    ? `${record.tag || t("已讀取")} · ${record.occurred_at.replace("T", " ")}`
+    : t("尚無資料");
 }
 
 function formatDuration(seconds) {
@@ -59,52 +70,60 @@ function escapeHtml(value) {
 let selectedInstanceId = null;
 let knownInstances = [];
 let lastOperationUpdatedAt = null;
+let lastOverview = null;
+let lastAdbScan = null;
+let commandMessage = () => t("所有控制只允許本機白名單指令。");
+
+function setCommandResult(message) {
+  commandMessage = message;
+  $("commandResult").textContent = message();
+}
 
 function renderInstances(items) {
   knownInstances = items || [];
   const root = $("instanceList");
   if (!items || !items.length) {
-    root.innerHTML = '<p class="empty">尚未設定 Bot 實例</p>';
+    root.innerHTML = `<p class="empty">${escapeHtml(t("尚未設定 Bot 實例"))}</p>`;
     return;
   }
   root.innerHTML = items.map((item) => {
     const active = item.active || {};
     const running = Boolean(active.running);
     const selected = item.id === selectedInstanceId;
-    const serial = item.serial || "未設定 ADB";
+    const serial = item.serial || t("未設定 ADB");
     const stopTimer = item.stop_timer || {};
     const allowed = new Set(item.allowed_modes || []);
     const startButton = (mode, label) => allowed.has(mode)
-      ? `<button type="button" data-instance-action="start-${mode}" data-instance-id="${escapeHtml(item.id)}">${label}</button>`
+      ? `<button type="button" data-instance-action="start-${mode}" data-instance-id="${escapeHtml(item.id)}">${escapeHtml(label)}</button>`
       : "";
     return `<article class="instance-card${running ? " running" : ""}${selected ? " selected" : ""}" data-instance-select="${escapeHtml(item.id)}">
       <div class="instance-card-head">
         <strong>${escapeHtml(item.name)}</strong>
-        <span class="instance-state${running ? " running" : ""}">${running ? "● 執行中" : "○ 已停止"}</span>
+        <span class="instance-state${running ? " running" : ""}">${running ? t("● 執行中") : t("○ 已停止")}</span>
       </div>
       <div class="instance-card-meta"><span>${escapeHtml(serial)}</span><span>Port ${item.status_port}</span></div>
-      <div class="instance-card-meta"><span>${escapeHtml(active.mode_label || "未啟動")}</span><span>${escapeHtml((active.status || {}).current_stage || "—")}</span>${stopTimer.active ? `<span>停止倒數 ${formatLongDuration(stopTimer.remaining_seconds)}</span>` : ""}</div>
+      <div class="instance-card-meta"><span>${escapeHtml(DinoI18n.message(active.mode_label || "未啟動"))}</span><span>${escapeHtml(statusStage((active.status || {}).current_stage))}</span>${stopTimer.active ? `<span>${t("停止倒數 {time}", { time: formatLongDuration(stopTimer.remaining_seconds) })}</span>` : ""}</div>
       <div class="instance-card-actions">
-        <button type="button" data-instance-action="select" data-instance-id="${escapeHtml(item.id)}">檢視</button>
-        ${startButton("hatch-hunt", "孵蛋＋狩獵")}
-        ${startButton("custom-workflow", "自訂循環")}
-        ${startButton("hunt", "純狩獵")}
-        <button type="button" data-instance-action="edit" data-instance-id="${escapeHtml(item.id)}">設定</button>
-        <button type="button" class="danger" data-instance-action="stop" data-instance-id="${escapeHtml(item.id)}">停止</button>
+        <button type="button" data-instance-action="select" data-instance-id="${escapeHtml(item.id)}">${escapeHtml(t("檢視"))}</button>
+        ${startButton("hatch-hunt", t("孵蛋＋狩獵"))}
+        ${startButton("custom-workflow", t("自訂循環"))}
+        ${startButton("hunt", t("純狩獵"))}
+        <button type="button" data-instance-action="edit" data-instance-id="${escapeHtml(item.id)}">${escapeHtml(t("設定"))}</button>
+        <button type="button" class="danger" data-instance-action="stop" data-instance-id="${escapeHtml(item.id)}">${escapeHtml(t("停止"))}</button>
       </div>
     </article>`;
   }).join("");
 }
 
 function renderActive(active) {
-  $("modeLabel").textContent = active.mode_label || "未啟動";
+  $("modeLabel").textContent = DinoI18n.message(active.mode_label || "未啟動");
   $("liveDot").classList.toggle("running", Boolean(active.running));
   const workflow = active.workflow || {};
-  $("workflowLabel").textContent = active.running ? workflow.label : "Bot 尚未啟動";
+  $("workflowLabel").textContent = active.running ? DinoI18n.message(workflow.label) : t("Bot 尚未啟動");
   const status = active.status || {};
   $("workflowMeta").textContent = active.running
-    ? `狀態：${status.current_stage || "active"} · 操作 ${status.total_actions || 0} · Port ${active.port}`
-    : "可以從右側控制區啟動純狩獵或自動孵蛋＋狩獵";
+    ? t("狀態：{stage} · 操作 {count} · Port {port}", { stage: statusStage(status.current_stage || "active"), count: status.total_actions || 0, port: active.port })
+    : t("可以從右側控制區啟動純狩獵或自動孵蛋＋狩獵");
   document.querySelectorAll(".stage-track span").forEach((node) => {
     node.classList.toggle("active", node.dataset.stage === workflow.stage);
   });
@@ -116,7 +135,7 @@ function renderActive(active) {
 function renderTimeline(items) {
   const root = $("timeline");
   if (!items || !items.length) {
-    root.innerHTML = '<p class="empty">尚無歷史資料</p>';
+    root.innerHTML = `<p class="empty">${escapeHtml(t("尚無歷史資料"))}</p>`;
     return;
   }
   const max = Math.max(1, ...items.flatMap((item) => [item.hunt, item.hatch]));
@@ -134,27 +153,28 @@ function renderTimeline(items) {
 
 function eventDetails(event) {
   const details = event.details || {};
-  if (event.kind === "replacement") return `${details.tag || "親代"} · ${details.hp}/${details.attack}/${details.speed}`;
-  if (event.kind === "cull_decision") return `${details.capacity}/${details.capacity_limit || 350} · ${details.cull ? "執行淘汰" : "安全跳過"}`;
-  if (event.kind === "cull_removed") return `${details.before} → ${details.expected_after} · 選取 ${details.selected}`;
-  if (event.kind === "verification_failure") return details.target || "未知目標";
-  return "已驗證";
+  if (event.kind === "replacement") return `${details.tag || t("親代")} · ${details.hp}/${details.attack}/${details.speed}`;
+  if (event.kind === "cull_decision") return `${details.capacity}/${details.capacity_limit || 350} · ${details.cull ? t("執行淘汰") : t("安全跳過")}`;
+  if (event.kind === "cull_removed") return t("{before} → {after} · 選取 {count}", { before: details.before, after: details.expected_after, count: details.selected });
+  if (event.kind === "verification_failure") return details.target || t("未知目標");
+  return t("已驗證");
 }
 
 function renderEvents(items) {
   const root = $("events");
   if (!items || !items.length) {
-    root.innerHTML = '<p class="empty">等待事件</p>';
+    root.innerHTML = `<p class="empty">${escapeHtml(t("等待事件"))}</p>`;
     return;
   }
   root.innerHTML = items.map((item) => `<div class="event-row">
-    <time>${item.occurred_at.slice(11)}</time>
-    <strong>${eventNames[item.kind] || item.kind}</strong>
-    <span>${eventDetails(item)}</span>
+    <time>${escapeHtml(item.occurred_at.slice(11))}</time>
+    <strong>${escapeHtml(t(eventNames[item.kind] || item.kind))}</strong>
+    <span>${escapeHtml(eventDetails(item))}</span>
   </div>`).join("");
 }
 
 function render(data) {
+  lastOverview = data;
   if (!selectedInstanceId || !data.instances?.some((item) => item.id === selectedInstanceId)) {
     selectedInstanceId = data.selected_instance || data.instances?.[0]?.id || null;
   }
@@ -169,11 +189,11 @@ function render(data) {
   const timerControl = document.querySelector(".stop-timer-control");
   timerControl.classList.toggle("active", stopTimer.active === true);
   $("stopTimerStatus").textContent = stopTimer.active
-    ? `剩餘 ${formatLongDuration(stopTimer.remaining_seconds)}`
-    : "未設定";
+    ? t("剩餘 {time}", { time: formatLongDuration(stopTimer.remaining_seconds) })
+    : t("未設定");
   $("stopTimerDeadline").textContent = stopTimer.active
-    ? `預計 ${new Date(stopTimer.deadline_at).toLocaleString("zh-TW", { hour12: false })} 關閉遊戲與 Bot`
-    : "指定這台 Bot 要執行多久；到期先關遊戲，再停止 Bot";
+    ? t("預計 {time} 關閉遊戲與 Bot", { time: new Date(stopTimer.deadline_at).toLocaleString(DinoI18n.locale, { hour12: false }) })
+    : t("指定這台 Bot 要執行多久；到期先關遊戲，再停止 Bot");
   const operation = data.operation;
   if (operation?.updated_at && operation.updated_at !== lastOperationUpdatedAt) {
     lastOperationUpdatedAt = operation.updated_at;
@@ -182,7 +202,9 @@ function render(data) {
     const prefix = operation.state === "pending"
       ? "處理中"
       : operation.state === "succeeded" ? "完成" : "失敗";
-    result.textContent = `${prefix} [${operation.code}]：${operation.message}`;
+    setCommandResult(() => t("{prefix} [{code}]：{message}", {
+      prefix: t(prefix), code: operation.code, message: DinoI18n.message(operation.message),
+    }));
   }
   const inventory = data.hatch_boost_inventory || {};
   const stock = Number(inventory.remaining ?? 100);
@@ -191,14 +213,14 @@ function render(data) {
   const boostEnabled = inventory.enabled === true;
   const boostWait = Math.max(0, Math.ceil(Number(inventory.next_check_at || 0) - Date.now() / 1000));
   $("boostSchedule").textContent = !boostEnabled
-    ? "已關閉自動使用"
-    : stock <= 0 ? "等待補充庫存"
-    : !data.active?.running ? "等待 Bot 啟動"
+    ? t("已關閉自動使用")
+    : stock <= 0 ? t("等待補充庫存")
+    : !data.active?.running ? t("等待 Bot 啟動")
     : !["hatch-hunt", "custom-workflow", "hatch-full"].includes(data.active.feature)
-      ? "適用於自動孵蛋與自訂循環模式"
+      ? t("適用於自動孵蛋與自訂循環模式")
     : boostWait > 0
-      ? `最早可再檢查：${Math.floor(boostWait / 60)} 分 ${boostWait % 60} 秒${inventory.waiting_reason ? `（${inventory.waiting_reason}）` : ""}`
-      : "等待孵化器檢查；計時模式會在到期時自動檢查";
+      ? t("最早可再檢查：{minutes} 分 {seconds} 秒{reason}", { minutes: Math.floor(boostWait / 60), seconds: boostWait % 60, reason: inventory.waiting_reason ? `（${DinoI18n.message(inventory.waiting_reason)}）` : "" })
+      : t("等待孵化器檢查；計時模式會在到期時自動檢查");
   const tuning = data.hatch_tuning || {};
   $("capacityLimitValue").textContent = tuning.capacity_limit ?? "—";
   $("cullThresholdValue").textContent = tuning.cull_threshold ?? "—";
@@ -208,13 +230,11 @@ function render(data) {
   const orderedStages = Object.keys(customWorkflowStageLabels)
     .filter((stage) => selectedStages.has(stage));
   $("customWorkflowSummary").textContent = orderedStages
-    .map((stage) => customWorkflowStageLabels[stage])
-    .join(" → ") + (selectedStages.has("hunt") ? "" : "（低耗能計時）");
-  const timingLabel = tuning.hatch_timing === "batch" ? "整批（等最慢那顆）" : "最快那顆";
+    .map((stage) => t(customWorkflowStageLabels[stage]))
+    .join(" → ") + (selectedStages.has("hunt") ? "" : t("（低耗能計時）"));
+  const timingLabel = tuning.hatch_timing === "batch" ? t("整批（等最慢那顆）") : t("最快那顆");
   const collectMinutes = Math.round(Number(tuning.collect_max_interval_seconds ?? 900) / 60);
-  $("hatchTimingSummary").textContent = `${timingLabel}・收巢蛋${
-    collectMinutes ? `最長 ${collectMinutes} 分鐘` : "只在空檔"
-  }`;
+  $("hatchTimingSummary").textContent = t("{timing}・收巢蛋{interval}", { timing: timingLabel, interval: collectMinutes ? t("最長 {minutes} 分鐘", { minutes: collectMinutes }) : t("只在空檔") });
   syncSettingsForm(data);
   const metrics = data.metrics || {};
   const counters = metrics.counters || {};
@@ -228,11 +248,11 @@ function render(data) {
   setRecord("speed", metrics.records?.speed);
   $("failureToday").textContent = counters.verification_failure?.today || 0;
   $("trendScope").textContent = metrics.timeline_date
-    ? `${metrics.timeline_date} · 每小時`
-    : "今天 · 每小時";
+    ? t("{date} · 每小時", { date: metrics.timeline_date })
+    : t("今天 · 每小時");
   renderTimeline(metrics.timeline);
   renderEvents(metrics.recent_events);
-  $("lastUpdate").textContent = `更新 ${new Date().toLocaleTimeString("zh-TW", { hour12: false })}`;
+  $("lastUpdate").textContent = t("更新 {time}", { time: new Date().toLocaleTimeString(DinoI18n.locale, { hour12: false }) });
 }
 
 let refreshing = false;
@@ -245,7 +265,7 @@ async function refresh() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     render(await response.json());
   } catch (error) {
-    $("modeLabel").textContent = "儀表板離線";
+    $("modeLabel").textContent = t("儀表板離線");
     $("lastUpdate").textContent = String(error);
     $("liveDot").classList.remove("running");
   } finally {
@@ -256,11 +276,11 @@ async function refresh() {
 async function invokeControl(button) {
   const action = button.dataset.action;
   const instanceId = button.dataset.instanceId || selectedInstanceId;
-  if (button.dataset.confirm && !window.confirm(button.dataset.confirm)) return;
+  if (button.dataset.confirm && !window.confirm(t(button.dataset.confirm))) return;
   document.querySelectorAll("button[data-action]").forEach((item) => { item.disabled = true; });
   const result = $("commandResult");
   result.classList.remove("error");
-  result.textContent = "指令執行中…";
+  setCommandResult(() => t("指令執行中…"));
   try {
     const suffix = instanceId ? `?instance=${encodeURIComponent(instanceId)}` : "";
     const response = await fetch(`/api/control/${action}${suffix}`, {
@@ -269,11 +289,11 @@ async function invokeControl(button) {
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
-    result.textContent = payload.message || `指令已接受：${action}`;
+    setCommandResult(() => DinoI18n.message(payload.message) || t("指令已接受：{action}", { action }));
     window.setTimeout(refresh, 1200);
   } catch (error) {
     result.classList.add("error");
-    result.textContent = String(error.message || error);
+    setCommandResult(() => DinoI18n.message(error.message || error));
   } finally {
     document.querySelectorAll("button[data-action]").forEach((item) => { item.disabled = false; });
   }
@@ -294,13 +314,13 @@ $("stopTimerSet").addEventListener("click", async () => {
     durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60
   ) {
     result.classList.add("error");
-    result.textContent = "請設定 1 分鐘到 7 天之間的執行時間。";
+    setCommandResult(() => t("請設定 1 分鐘到 7 天之間的執行時間。"));
     return;
   }
   const button = $("stopTimerSet");
   button.disabled = true;
   result.classList.remove("error");
-  result.textContent = "設定停止計時器…";
+  setCommandResult(() => t("設定停止計時器…"));
   try {
     const suffix = selectedInstanceId ? `?instance=${encodeURIComponent(selectedInstanceId)}` : "";
     const response = await fetch(`/api/control/set-stop-timer${suffix}`, {
@@ -313,11 +333,11 @@ $("stopTimerSet").addEventListener("click", async () => {
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
-    result.textContent = payload.message;
+    setCommandResult(() => DinoI18n.message(payload.message));
     await refresh();
   } catch (error) {
     result.classList.add("error");
-    result.textContent = String(error.message || error);
+    setCommandResult(() => DinoI18n.message(error.message || error));
   } finally {
     button.disabled = false;
   }
@@ -328,7 +348,7 @@ function openNewInstanceForm() {
   delete form.dataset.editingId;
   form.reset();
   $("instancePort").value = String(8775 + knownInstances.length - 1);
-  form.querySelector("button.primary").textContent = "建立實例";
+  form.querySelector("button.primary").textContent = t("建立實例");
   form.classList.remove("hidden");
 }
 
@@ -341,23 +361,24 @@ function openEditInstanceForm(instanceId) {
   $("instanceName").value = item.name || "";
   $("instanceSerial").value = item.serial || "";
   $("instancePort").value = item.status_port || "";
-  form.querySelector("button.primary").textContent = "儲存並重新啟動";
+  form.querySelector("button.primary").textContent = t("儲存並重新啟動");
   form.classList.remove("hidden");
   selectedInstanceId = instanceId;
   renderInstances(knownInstances);
 }
 
-function renderAdbScan(payload) {
+function renderAdbScan(payload, fillSerial = true) {
+  lastAdbScan = payload;
   const box = $("adbScanResult");
   const devices = payload.devices || [];
   if (!devices.length) {
-    box.innerHTML = `<p class="muted">${escapeHtml(payload.message)}</p>`;
+    box.innerHTML = `<p class="muted">${escapeHtml(DinoI18n.message(payload.message))}</p>`;
     box.classList.remove("hidden");
     return;
   }
   // 一台就直接填入;多台一定要使用者自己挑,替他選會連錯模擬器。
   const ready = devices.filter((device) => device.ready);
-  if (ready.length === 1) $("instanceSerial").value = ready[0].serial;
+  if (fillSerial && ready.length === 1) $("instanceSerial").value = ready[0].serial;
   const rows = devices
     .map((device) => {
       const notes = [device.hint, device.state === "device" ? "" : device.state]
@@ -370,15 +391,14 @@ function renderAdbScan(payload) {
       </button>`;
     })
     .join("");
-  box.innerHTML = `<p class="muted">${escapeHtml(payload.message)}</p>${rows}`;
+  box.innerHTML = `<p class="muted">${escapeHtml(DinoI18n.message(payload.message))}</p>${rows}`;
   box.classList.remove("hidden");
 }
 
 $("scanAdb").addEventListener("click", async (event) => {
   const button = event.currentTarget;
-  const original = button.textContent;
   button.disabled = true;
-  button.textContent = "掃描中…";
+  button.textContent = t("掃描中…");
   try {
     const editingId = $("instanceForm").dataset.editingId || selectedInstanceId;
     const suffix = editingId ? `?instance=${encodeURIComponent(editingId)}` : "";
@@ -392,11 +412,11 @@ $("scanAdb").addEventListener("click", async (event) => {
     renderAdbScan(payload);
   } catch (error) {
     const box = $("adbScanResult");
-    box.innerHTML = `<p class="muted">掃描失敗：${escapeHtml(String(error.message || error))}</p>`;
+    box.innerHTML = `<p class="muted">${escapeHtml(t("掃描失敗：{error}", { error: DinoI18n.message(error.message || error) }))}</p>`;
     box.classList.remove("hidden");
   } finally {
     button.disabled = false;
-    button.textContent = original;
+    button.textContent = t("掃描");
   }
 });
 
@@ -410,10 +430,11 @@ function closeInstanceForm() {
   const form = $("instanceForm");
   delete form.dataset.editingId;
   const box = $("adbScanResult");
+  lastAdbScan = null;
   box.classList.add("hidden");
   box.innerHTML = "";
   form.reset();
-  form.querySelector("button.primary").textContent = "建立實例";
+  form.querySelector("button.primary").textContent = t("建立實例");
   form.classList.add("hidden");
 }
 
@@ -470,11 +491,11 @@ $("instanceForm").addEventListener("submit", async (event) => {
     selectedInstanceId = payload.instance_id;
     closeInstanceForm();
     $("commandResult").classList.remove("error");
-    $("commandResult").textContent = payload.message || `已儲存實例：${payload.name}`;
+    setCommandResult(() => DinoI18n.message(payload.message) || t("已儲存實例：{name}", { name: payload.name }));
     await refresh();
   } catch (error) {
     $("commandResult").classList.add("error");
-    $("commandResult").textContent = String(error.message || error);
+    setCommandResult(() => DinoI18n.message(error.message || error));
   } finally {
     button.disabled = false;
   }
@@ -585,14 +606,14 @@ function changedSettingsSections(form, saved) {
 
 function updateToggleLabels() {
   $("boostEnabledLabel").textContent = $("boostEnabled").checked
-    ? "孵化時自動檢查加速：開啟"
-    : "孵化時自動檢查加速：關閉";
+    ? t("孵化時自動檢查加速：開啟")
+    : t("孵化時自動檢查加速：關閉");
   $("extremeParentProtectionLabel").textContent = $("extremeParentProtection").checked
-    ? "10/1/1 極端親代保護：開啟"
-    : "10/1/1 極端親代保護：關閉";
+    ? t("10/1/1 極端親代保護：開啟")
+    : t("10/1/1 極端親代保護：關閉");
   $("specializationAutoPlaceLabel").textContent = $("specializationAutoPlace").checked
-    ? "攻擊／HP 自動放置＋純化：開啟"
-    : "攻擊／HP 自動放置＋純化：關閉";
+    ? t("攻擊／HP 自動放置＋純化：開啟")
+    : t("攻擊／HP 自動放置＋純化：關閉");
 }
 
 function renderSettingsState(message, isError = false) {
@@ -606,8 +627,9 @@ function renderSettingsState(message, isError = false) {
   $("settingsDiscard").disabled = settingsSaving || !settingsDirty;
   const state = $("settingsState");
   state.classList.toggle("error", settingsNotice?.isError === true);
-  state.textContent = settingsNotice?.message
-    || (settingsDirty ? `有 ${count} 個區塊尚未儲存` : "設定與 Bot 一致");
+  const notice = settingsNotice?.message;
+  state.textContent = (typeof notice === "function" ? notice() : notice)
+    || (settingsDirty ? t("有 {count} 個區塊尚未儲存", { count }) : t("設定與 Bot 一致"));
   updateToggleLabels();
 }
 
@@ -628,7 +650,7 @@ function syncSettingsForm(data) {
 
 function confirmDiscardSettings() {
   if (!settingsDirty) return true;
-  if (!window.confirm("這台的設定還沒儲存，切換會放棄這些修改。確定切換？")) return false;
+  if (!window.confirm(t("這台的設定還沒儲存，切換會放棄這些修改。確定切換？"))) return false;
   settingsDirty = false;
   return true;
 }
@@ -636,21 +658,21 @@ function confirmDiscardSettings() {
 function validateSettings(form) {
   const positiveInteger = (value) => Number.isInteger(value) && value > 0;
   if (!Number.isInteger(form.boostRemaining) || form.boostRemaining < 0 || form.boostRemaining > 100) {
-    return "加速券庫存必須是 0 到 100 的整數。";
+    return t("加速券庫存必須是 0 到 100 的整數。");
   }
   const { capacity_limit: limit, cull_threshold: threshold, screening_growth_interval: interval } = form.tuning;
   if (!positiveInteger(limit) || !positiveInteger(threshold) || !positiveInteger(interval)) {
-    return "上限人口、安全人口與篩選間隔都必須是大於 0 的整數。";
+    return t("上限人口、安全人口與篩選間隔都必須是大於 0 的整數。");
   }
-  if (threshold > limit) return "安全人口不能大於上限人口。";
+  if (threshold > limit) return t("安全人口不能大於上限人口。");
   const collect = form.tuning.collect_max_interval_seconds;
   if (!Number.isInteger(collect) || collect < 0 || collect > 1440 * 60) {
-    return "收巢蛋最長間隔必須是 0 到 1440 分鐘的整數。";
+    return t("收巢蛋最長間隔必須是 0 到 1440 分鐘的整數。");
   }
   const folded = tagRoles.map((role) => form.tagNames[role].normalize("NFKC").toLowerCase().replace(/\s+/g, ""));
-  if (folded.some((name) => !name)) return "巢穴標籤名稱不能空白。";
-  if (new Set(folded).size !== folded.length) return "每個巢穴標籤名稱必須不同。";
-  if (folded.includes("所有")) return "「所有」是遊戲內建的標籤，不能當自訂名稱。";
+  if (folded.some((name) => !name)) return t("巢穴標籤名稱不能空白。");
+  if (new Set(folded).size !== folded.length) return t("每個巢穴標籤名稱必須不同。");
+  if (folded.includes("所有")) return t("「所有」是遊戲內建的標籤，不能當自訂名稱。");
   return null;
 }
 
@@ -685,7 +707,7 @@ $("settingsForm").addEventListener("submit", async (event) => {
   const form = settingsFromForm();
   const problem = validateSettings(form);
   if (problem) {
-    renderSettingsState(problem, true);
+    renderSettingsState(() => validateSettings(form), true);
     return;
   }
   const changed = changedSettingsSections(form, savedSettings);
@@ -698,7 +720,7 @@ $("settingsForm").addEventListener("submit", async (event) => {
   ].filter(Boolean);
   if (!steps.length) return;
   settingsSaving = true;
-  renderSettingsState("儲存中…");
+  renderSettingsState(() => t("儲存中…"));
   const done = [];
   let restartRequired = false;
   let failure = null;
@@ -709,20 +731,29 @@ $("settingsForm").addEventListener("submit", async (event) => {
         restartRequired = restartRequired || payload.restart_required === true;
         done.push(label);
       } catch (error) {
-        failure = `${label}儲存失敗：${error.message || error}`;
+        failure = { label, error: error.message || error };
         break;
       }
     }
   } finally {
     settingsSaving = false;
   }
-  const summary = done.length ? `已儲存：${done.join("、")}` : "";
-  const message = failure
-    ? [summary, failure, "其餘修改仍保留在表單上"].filter(Boolean).join("；")
-    : `${summary}${restartRequired ? "；重新啟動 Bot 後生效" : ""}`;
+  const summary = () => done.length ? t("已儲存：{sections}", {
+    sections: done.map((label) => t(label)).join("、"),
+  }) : "";
+  const message = () => {
+    if (!failure) return `${summary()}${restartRequired ? t("；重新啟動 Bot 後生效") : ""}`;
+    return [
+      summary(),
+      t("{label}儲存失敗：{error}", {
+        label: t(failure.label), error: DinoI18n.message(failure.error),
+      }),
+      t("其餘修改仍保留在表單上"),
+    ].filter(Boolean).join("；");
+  };
   const result = $("commandResult");
   result.classList.toggle("error", Boolean(failure));
-  result.textContent = message;
+  setCommandResult(message);
   if (!failure) settingsDirty = false;
   await refresh();
   renderSettingsState(failure ? message : summary, Boolean(failure));
@@ -734,5 +765,18 @@ window.addEventListener("beforeunload", (event) => {
   event.returnValue = "";
 });
 
+$("languageSelect").addEventListener("change", (event) => {
+  DinoI18n.setLanguage(event.target.value);
+});
+window.addEventListener("dino-language-change", () => {
+  if (lastOverview) render(lastOverview);
+  setCommandResult(commandMessage);
+  if (lastAdbScan) renderAdbScan(lastAdbScan, false);
+  $("scanAdb").textContent = $("scanAdb").disabled ? t("掃描中…") : t("掃描");
+  $("instanceForm").querySelector("button.primary").textContent = $("instanceForm").dataset.editingId
+    ? t("儲存並重新啟動") : t("建立實例");
+  renderSettingsState();
+});
+DinoI18n.apply();
 refresh();
 window.setInterval(refresh, 2500);

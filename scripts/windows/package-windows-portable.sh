@@ -91,6 +91,10 @@ if [[ ! -d "${site_cache}" ]]; then
   mv "${tmp_site}" "${site_cache}"
 fi
 
+# ONNX Runtime imports MSVCP140 and MSVCP140_1. Python's embedded ZIP only
+# carries VCRUNTIME, so bundle Microsoft's x64 runtime beside python.exe.
+vc_runtime="$("${host_python}" "${project_root}/scripts/windows/prepare-vc-runtime.py" "${cache_root}")"
+
 # --- 3. 組裝發佈資料夾 -------------------------------------------------------
 rm -rf "${package_root}" "${package_root}.zip"
 mkdir -p "${package_app}/scripts" "${package_python}"
@@ -159,6 +163,9 @@ fi
 # --- 4. 放入 runtime ---------------------------------------------------------
 "${host_python}" -m zipfile -e "${python_archive}" "${package_python}"
 cp -a "${project_root}/scripts/windows/python312._pth" "${package_python}/python312._pth"
+cp -a "${vc_runtime}"/*.dll "${package_python}/"
+cp -a "${vc_runtime}/license.rtf" "${package_python}/vc-runtime-license.rtf"
+cp -a "${vc_runtime}/source.json" "${package_python}/vc-runtime-source.json"
 mkdir -p "${package_python}/Lib/site-packages"
 cp -a "${site_cache}/." "${package_python}/Lib/site-packages/"
 
@@ -172,6 +179,11 @@ for required in \
   "${package_python}/python.exe" \
   "${package_python}/python312.zip" \
   "${package_python}/python312._pth" \
+  "${package_python}/msvcp140.dll" \
+  "${package_python}/msvcp140_1.dll" \
+  "${package_python}/vc-runtime-license.rtf" \
+  "${package_python}/Lib/site-packages/rapidocr/__init__.py" \
+  "${package_python}/Lib/site-packages/onnxruntime/capi/onnxruntime_pybind11_state.pyd" \
   "${package_python}/Lib/site-packages/numpy/__init__.py" \
   "${package_python}/Lib/site-packages/cv2/cv2.pyd" \
   "${package_python}/Lib/site-packages/mss/__init__.py" \
@@ -179,6 +191,7 @@ for required in \
   "${package_python}/Lib/site-packages/pywin32_system32/pywintypes312.dll" \
   "${package_root}/start-dashboard.cmd" \
   "${package_app}/main.py" \
+  "${package_app}/src/dino_bot/dashboard_assets/i18n.js" \
   "${package_app}/config.json" ; do
   if [[ ! -e "${required}" ]]; then
     echo "出貨前檢查失敗,缺少:${required#${package_root}/}" >&2

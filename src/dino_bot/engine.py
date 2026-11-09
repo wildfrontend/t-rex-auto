@@ -164,6 +164,9 @@ def _record_action_success(context: BotContext, target_type: str) -> None:
             context.action_failure_episodes.pop(key, None)
     if not _is_recovery_progress(context, target_type):
         return
+    on_progress = getattr(context.runtime_recovery, "on_progress", None)
+    if callable(on_progress):
+        on_progress()
     if context.action_failure_episodes or context.recovery_restarts_without_progress:
         context.logger.info(
             "Recovery | progress milestone restored | target=%s | restart fuse reset",
@@ -247,6 +250,8 @@ def _escalate_retry_exhaustion(context: BotContext, target: Target) -> BotState 
                 episodes=episodes,
                 restarts=context.recovery_restarts_without_progress,
             )
+            if context.runtime_recovery is not None:
+                context.runtime_recovery.request_stop("action failure restart limit reached")
             context.stop_requested = True
             context.stop_event.set()
             return BotState.STOPPED
@@ -442,7 +447,10 @@ class DetectState:
         # log, so a misfire can only be diagnosed by reverse-engineering the
         # confidence value afterwards. Emit the ratios they already record.
         for item in context.detections:
-            if not item.metadata:
+            # The INFO summary already records the number of route markers.
+            # Hundreds of individual contours made up 84% of a measured log;
+            # keep their sampled geometry in the structured event stream.
+            if item.type == "own_hunt_path" or not item.metadata:
                 continue
             values = ", ".join(
                 f"{key}={value:.3f}" if isinstance(value, float) else f"{key}={value}"
@@ -1185,6 +1193,16 @@ class BotEngine:
             self.context.state = handler.execute(self.context)
         except AdbCaptureError as exc:
             self.context.state = self._handle_capture_transport_failure(exc)
+        if self.context.state != BotState.STOPPED:
+            for recovery in (self.context.runtime_recovery, self.context.hunt_progress_recovery):
+                if getattr(recovery, "stop_requested", False):
+                    reason = str(getattr(recovery, "stop_reason", "recovery stopped"))
+                    self.context.logger.error("Stop | %s", reason)
+                    self.context.event_log.emit("recovery", action="stop_bot", reason=reason)
+                    self.context.stop_requested = True
+                    self.context.stop_event.set()
+                    self.context.state = BotState.STOPPED
+                    break
         return self.context.state
 
     def _handle_capture_transport_failure(self, error: AdbCaptureError) -> BotState:

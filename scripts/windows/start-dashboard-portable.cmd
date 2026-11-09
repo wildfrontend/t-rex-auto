@@ -43,7 +43,7 @@ if not exist "%main_script%" (
 )
 
 rem 內建 runtime 在打包時已驗證檔案齊全,這裡確認它在這台機器上真的載得起來。
-"%python_exe%" -c "import encodings, numpy, cv2, mss" >>"%log_file%" 2>&1
+"%python_exe%" -c "import encodings, numpy, cv2, mss, rapidocr, onnxruntime" >>"%log_file%" 2>&1
 if errorlevel 1 (
   set "reason=Bundled Python cannot load its modules; see logs\launcher.log. Antivirus quarantine is the usual cause."
   set "reason_zh=內建 Python 無法載入必要模組,詳細錯誤在 logs\launcher.log。最常見的原因是防毒軟體隔離了 DLL。"

@@ -950,6 +950,29 @@ def test_hunt_planner_center_distance_limit_can_be_disabled() -> None:
     assert chosen is not None and chosen.type == "dinosaur"
 
 
+def test_default_hunt_distance_limit_rejects_outer_taps_but_keeps_supply(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps({"planner": {"target_types": ["dinosaur"]}}), encoding="utf-8",
+    )
+    config = load_config(config_path)
+    assert config.planner.max_center_distance_px == 500
+    planner = application_module._build_hunt_planner(config)
+    frame = Frame(np.zeros((1600, 900, 3), dtype=np.uint8))
+    planner._last_anchor = (450.0, 800.0)
+    landmark = Detection("mailbox_button", 841, 1210, 0.99)
+    far = Detection("dinosaur", 450, 280, 0.95)
+    reachable = Detection("dinosaur", 450, 300, 0.95)
+
+    target = planner.choose(frame, [landmark, far, reachable])
+
+    assert target is not None and target.y == 300
+    assert planner.last_supply() == 1
+    assert planner.last_rejections().get("center_distance") == 1
+
+
 def test_hunt_planner_prefers_the_tap_that_moves_the_map_least() -> None:
     """Displacement is measured from the screen centre, not from the anchor.
 
@@ -2539,6 +2562,114 @@ class RecordingRestarter:
         self.restart_count += 1
 
 
+@pytest.mark.parametrize("stop_fails", [False, True])
+@pytest.mark.parametrize("stuck_type", [None, "hatch_confirm_yes"])
+def test_unresponsive_workflow_closes_game_and_stops_without_restarting(
+    stop_fails: bool, stuck_type: str | None,
+) -> None:
+    class Restarter(RecordingRestarter):
+        def stop(self) -> None:
+            super().stop()
+            if stop_fails:
+                raise AdbError("ADB unavailable")
+
+    now = [0.0]
+    restarter = Restarter()
+    recovery = BlackScreenRecovery(restarter, logging.getLogger("test_shutdown"))
+    watchdog = HuntProgressWatchdog(
+        recovery, logging.getLogger("test_shutdown"),
+        timeout_seconds=90, hatch_suspend_budget_seconds=420, clock=lambda: now[0],
+    )
+    driver = RecordingActionDriver()
+    context = BotContext(
+        capture_provider=SequenceCapture([make_frame(255)]),
+        detector=PixelDetector(), planner=TargetPlanner(("resource",)),
+        action_driver=driver, verifier=TargetChangedVerifier(), observer=RuntimeMode(),
+        logger=logging.getLogger("test_shutdown"), idle_delay_ms=0,
+        runtime_recovery=recovery, hunt_progress_recovery=watchdog,
+        state=BotState.PLANNING, frame=make_frame(255),
+        detections=[make_detection(type=stuck_type)] if stuck_type else [],
+    )
+    engine = BotEngine(context)
+
+    assert engine.step() == BotState.IDLE
+    # Known hatch screens keep their bounded grace period before the timer starts.
+    now[0] = 420 if stuck_type else 1
+    context.state = BotState.PLANNING
+    assert engine.step() == BotState.IDLE
+    now[0] += 91
+    context.state = BotState.PLANNING
+    assert engine.step() == BotState.STOPPED
+    assert context.stop_requested and context.stop_event.is_set()
+    assert restarter.stop_count == 1
+    assert restarter.restart_count == 0
+    assert driver.actions == []
+    # Even a failed game stop is terminal for the bot, with no repeated ADB calls.
+    assert engine.step() == BotState.STOPPED
+    assert watchdog.observe(context.detections, None)
+    assert restarter.stop_count == 1
+
+
+def test_automatic_restarts_share_a_budget_across_causes() -> None:
+    restarter = RecordingRestarter()
+    recovery = BlackScreenRecovery(
+        restarter, logging.getLogger("test_shared_restart_budget"),
+        cooldown_seconds=0, launch_wait_seconds=0, max_restarts_without_progress=3,
+    )
+    for cause in ("black_screen", "action_failure", "duplicate_login"):
+        assert recovery.request_restart(cause, reason_key=cause, bypass_cooldown=True)
+
+    assert not recovery.request_restart("still stuck", reason_key="black_screen")
+    assert recovery.stop_requested
+    assert restarter.restart_count == 3
+    assert restarter.stop_count == 1
+    assert not recovery.request_restart("still stuck", reason_key="action_failure")
+    assert restarter.stop_count == 1
+
+
+def test_failed_restarts_also_exhaust_the_budget() -> None:
+    class FailingRestarter(RecordingRestarter):
+        def restart(self) -> None:
+            super().restart()
+            raise AdbError("launch failed")
+
+    restarter = FailingRestarter()
+    recovery = BlackScreenRecovery(
+        restarter, logging.getLogger("test_failed_restart_budget"),
+        cooldown_seconds=0, launch_wait_seconds=0, max_restarts_without_progress=2,
+    )
+    for _ in range(3):
+        assert not recovery.request_restart("launch failed", reason_key="black_screen")
+    assert recovery.stop_requested
+    assert restarter.restart_count == 2
+    assert restarter.stop_count == 1
+
+
+def test_engine_stops_after_black_screen_restart_budget_is_exhausted() -> None:
+    now = [0.0]
+    restarter = RecordingRestarter()
+    recovery = BlackScreenRecovery(
+        restarter, logging.getLogger("test_black_shutdown"), timeout_seconds=45,
+        cooldown_seconds=0, launch_wait_seconds=0, max_restarts_without_progress=1,
+        clock=lambda: now[0],
+    )
+    assert recovery.request_restart("first failure", reason_key="action_failure")
+    context = BotContext(
+        capture_provider=SequenceCapture([make_frame(0)]), detector=PixelDetector(),
+        planner=TargetPlanner(("resource",)), action_driver=RecordingActionDriver(),
+        verifier=TargetChangedVerifier(), observer=RuntimeMode(),
+        logger=logging.getLogger("test_black_shutdown"), idle_delay_ms=0,
+        runtime_recovery=recovery, state=BotState.CAPTURE,
+    )
+    engine = BotEngine(context)
+    assert engine.step() == BotState.IDLE
+    now[0] = 46
+    context.state = BotState.CAPTURE
+    assert engine.step() == BotState.STOPPED
+    assert restarter.restart_count == 1
+    assert restarter.stop_count == 1
+
+
 def test_engine_holds_pending_verification_while_frame_is_black() -> None:
     detection = make_detection()
     target = Target("resource", detection.x, detection.y, detection.confidence, detection)
@@ -2867,6 +2998,7 @@ def test_engine_escalates_repeated_action_failures_and_opens_restart_fuse() -> N
     class EscalationRecovery:
         def __init__(self) -> None:
             self.requests: list[tuple[str, str]] = []
+            self.stops: list[str] = []
 
         def observe(self, frame: Frame) -> bool:
             return False
@@ -2880,6 +3012,10 @@ def test_engine_escalates_repeated_action_failures_and_opens_restart_fuse() -> N
         ) -> bool:
             del bypass_cooldown
             self.requests.append((reason, reason_key))
+            return True
+
+        def request_stop(self, reason: str) -> bool:
+            self.stops.append(reason)
             return True
 
     detection = make_detection()
@@ -2936,6 +3072,7 @@ def test_engine_escalates_repeated_action_failures_and_opens_restart_fuse() -> N
     assert context.recovery_restarts_without_progress == 3
 
     assert exhaust_once() == BotState.STOPPED
+    assert recovery.stops == ["action failure restart limit reached"]
     escalation_actions = [
         record["action"]
         for record in events.records
@@ -3013,6 +3150,13 @@ def test_engine_productive_milestone_resets_action_failure_fuse() -> None:
         detection.confidence,
         detection,
     )
+    restarter = RecordingRestarter()
+    recovery = BlackScreenRecovery(
+        restarter, logging.getLogger("test_progress_restart_budget"),
+        cooldown_seconds=0, launch_wait_seconds=0, max_restarts_without_progress=2,
+    )
+    for _ in range(2):
+        assert recovery.request_restart("failure", reason_key="action_failure")
     context = BotContext(
         capture_provider=SequenceCapture([make_frame(255)]),
         detector=PixelDetector(),
@@ -3031,11 +3175,14 @@ def test_engine_productive_milestone_resets_action_failure_fuse() -> None:
         attempt=1,
         action_failure_episodes={("hunt_confirm", target.type): 4},
         recovery_restarts_without_progress=2,
+        runtime_recovery=recovery,
     )
 
     assert BotEngine(context).step() == BotState.IDLE
     assert context.action_failure_episodes == {}
     assert context.recovery_restarts_without_progress == 0
+    assert recovery.request_restart("new failure", reason_key="black_screen")
+    assert not recovery.stop_requested
 
 
 class RecordingStallSnapshots:
@@ -4198,10 +4345,15 @@ def test_pure_hatch_keeps_the_hunt_progress_watchdog_off(tmp_path: Path) -> None
 
 
 class _StubRestart:
-    """Stands in for BlackScreenRecovery, recording restart requests."""
+    """Records recovery operations without touching a game."""
 
     def __init__(self) -> None:
         self.restarts: list[str] = []
+        self.stops: list[str] = []
+
+    def request_stop(self, reason: str) -> bool:
+        self.stops.append(reason)
+        return True
 
     def request_restart(self, reason: str, *, reason_key: str) -> bool:
         self.restarts.append(reason)
@@ -4253,8 +4405,9 @@ def test_watchdog_still_fires_when_a_hatch_screen_never_leaves() -> None:
             fired = True
             break
 
-    assert fired, "a hatch screen that never advances must still be rescued"
-    assert restart.restarts
+    assert fired, "a hatch screen that never advances must stop"
+    assert restart.stops
+    assert restart.restarts == []
 
 
 def test_watchdog_keeps_the_shorter_budget_for_hunt_side_waits() -> None:
@@ -4392,7 +4545,7 @@ def test_a_long_screening_pass_of_verified_taps_is_never_restarted() -> None:
 
 
 def test_actions_that_stop_verifying_are_still_rescued() -> None:
-    """The backstop: a bot that can no longer drive the game gets restarted."""
+    """An unresponsive workflow shuts down instead of restarting indefinitely."""
 
     restart = _StubRestart()
     now = [0.0]
@@ -4431,3 +4584,40 @@ def test_console_level_env_quiets_only_the_console(
             logger.removeHandler(handler)
         logger.propagate = True
         logger.setLevel(logging.NOTSET)
+
+
+def test_route_contours_keep_summary_and_events_without_flooding_text_log(caplog) -> None:
+    class RouteDetector:
+        def detect(self, frame):
+            return [
+                Detection(
+                    "dinosaur", 80, 50, 0.95,
+                    metadata={"detector": "template", "asset": "level.png"},
+                ),
+                *[
+                    Detection(
+                        "own_hunt_path", x, 40, 0.9,
+                        metadata={"detector": "hsv", "contour_area": 8.0},
+                    )
+                    for x in range(100)
+                ],
+            ]
+
+    events = RecordingEventLog()
+    logger = logging.getLogger("test_route_log_summary")
+    context = BotContext(
+        capture_provider=SequenceCapture([make_frame(255)]), detector=RouteDetector(),
+        planner=TargetPlanner(("dinosaur",)), action_driver=RecordingActionDriver(),
+        verifier=TargetChangedVerifier(), observer=RuntimeMode(), logger=logger,
+        frame=make_frame(255), state=BotState.DETECT, event_log=events,
+    )
+    with caplog.at_level(logging.DEBUG, logger=logger.name):
+        assert BotEngine(context).step() == BotState.PLANNING
+
+    assert len(context.detections) == 101
+    assert "100 own_hunt_path" in caplog.text
+    assert "level.png" in caplog.text
+    assert "contour_area" not in caplog.text
+    detected = next(event for event in events.records if event["e"] == "detect")
+    assert detected["n"] == 101
+    assert any(item["type"] == "own_hunt_path" for item in detected["det"])
