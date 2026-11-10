@@ -176,17 +176,21 @@ def _capacity_text_candidates(
 
 def locate_panel_capacity(
     image: Image,
-    template: Image,
+    template: Image | None,
 ) -> tuple[float, float, float, float] | None:
     """Find the My Dinosaurs panel and return its capacity crop.
 
-    Returns None when the panel is not on screen. The card's height varies
-    with its contents, so the fraction is anchored to the title rather than to
-    the frame: two live captures put the title 33px apart while the gap down
-    to the digits stayed at 63 and 60.
+    Prefer the card's language-independent controls. Older layouts fall back
+    to the supplied title art. The card's height varies with its contents, so
+    both locators follow the panel instead of assuming a fixed screen row.
     """
 
-    if image.size == 0 or template.size == 0:
+    from .ui_layout import locate_population_capacity
+
+    structural_region = locate_population_capacity(image)
+    if structural_region is not None:
+        return structural_region
+    if image.size == 0 or template is None or template.size == 0:
         return None
     grey = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     tpl = template if template.ndim == 2 else cv2.cvtColor(

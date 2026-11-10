@@ -1,0 +1,934 @@
+[
+  {
+    "name": "settings",
+    "source": "tests/fixtures/ui/ja-settings.jpg",
+    "anchors": [
+      {
+        "file": "settings-0.png",
+        "point": [
+          235,
+          418
+        ]
+      },
+      {
+        "file": "settings-1.png",
+        "point": [
+          338,
+          717
+        ]
+      },
+      {
+        "file": "settings-2.png",
+        "point": [
+          628,
+          1170
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_autoplace_title": [
+        450,
+        488
+      ]
+    },
+    "controls": [],
+    "dropdowns": [
+      {
+        "key": "place-sort",
+        "header": [
+          356,
+          551,
+          544,
+          603
+        ],
+        "step": 48,
+        "options": [
+          "hatch_place_sort_best",
+          "hatch_place_sort_level",
+          "hatch_place_sort_attack",
+          "hatch_place_sort_hp",
+          null
+        ],
+        "headers": {
+          "hatch_place_sort_best": "hatch_place_hdr_best",
+          "hatch_place_sort_level": "hatch_place_hdr_level",
+          "hatch_place_sort_attack": "hatch_place_hdr_attack",
+          "hatch_place_sort_hp": "hatch_place_hdr_hp"
+        }
+      }
+    ]
+  },
+  {
+    "name": "select",
+    "source": "tests/fixtures/ui/ja-select.jpg",
+    "anchors": [
+      {
+        "file": "select-0.png",
+        "point": [
+          329,
+          189
+        ]
+      },
+      {
+        "file": "select-1.png",
+        "point": [
+          534,
+          338
+        ]
+      },
+      {
+        "file": "select-2.png",
+        "point": [
+          146,
+          234
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_select_title": [
+        450,
+        300
+      ]
+    },
+    "controls": [
+      {
+        "type": "hatch_select_weakest_button",
+        "point": [
+          640,
+          1298
+        ],
+        "sample": [
+          563,
+          1278,
+          575,
+          1320
+        ],
+        "hsv": [
+          [
+            12,
+            90,
+            170
+          ],
+          [
+            40,
+            255,
+            255
+          ]
+        ]
+      },
+      {
+        "type": "hatch_select_choose_button",
+        "point": [
+          450,
+          1298
+        ],
+        "sample": [
+          375,
+          1280,
+          390,
+          1315
+        ],
+        "hsv": [
+          [
+            75,
+            45,
+            150
+          ],
+          [
+            105,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": [
+      {
+        "key": "tags",
+        "header": [
+          143,
+          182,
+          309,
+          227
+        ],
+        "step": 43,
+        "options": [
+          "hatch_tag_all",
+          "hatch_tag_mass",
+          "hatch_tag_top",
+          "hatch_tag_hp",
+          "hatch_tag_attack"
+        ],
+        "headers": {
+          "hatch_tag_all": "hatch_tag_hdr_all",
+          "hatch_tag_mass": "hatch_tag_hdr_mass",
+          "hatch_tag_top": "hatch_tag_hdr_top",
+          "hatch_tag_hp": "hatch_tag_hdr_hp",
+          "hatch_tag_attack": "hatch_tag_hdr_attack"
+        }
+      },
+      {
+        "key": "dino-sort",
+        "header": [
+          577,
+          331,
+          723,
+          381
+        ],
+        "step": 48,
+        "options": [
+          null,
+          null,
+          "hatch_sort_hp",
+          "hatch_sort_attack",
+          null
+        ],
+        "headers": {
+          "hatch_sort_attack": "hatch_sort_hdr_attack"
+        }
+      }
+    ]
+  },
+  {
+    "name": "population",
+    "source": "tests/fixtures/ui/ja-population.jpg",
+    "anchors": [
+      {
+        "file": "population-0.png",
+        "point": [
+          539,
+          389
+        ],
+        "search": [
+          8,
+          110
+        ]
+      },
+      {
+        "file": "population-1.png",
+        "point": [
+          178,
+          339
+        ]
+      },
+      {
+        "file": "population-2.png",
+        "point": [
+          149,
+          294
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_my_dino_title": [
+        450,
+        350
+      ]
+    },
+    "controls": [],
+    "dropdowns": [],
+    "capacity": [
+      370,
+      390,
+      530,
+      435
+    ]
+  },
+  {
+    "name": "nest",
+    "source": "tests/fixtures/ui/ja-nest.jpg",
+    "anchors": [
+      {
+        "file": "nest-0.png",
+        "point": [
+          476,
+          149
+        ]
+      },
+      {
+        "file": "nest-1.png",
+        "point": [
+          591,
+          1270
+        ]
+      },
+      {
+        "file": "nest-2.png",
+        "point": [
+          126,
+          1345
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_nest_title": [
+        450,
+        260
+      ],
+      "hatch_nest_gear": [
+        210,
+        275
+      ]
+    },
+    "controls": [
+      {
+        "type": "hatch_autoplace_button",
+        "point": [
+          450,
+          1304
+        ],
+        "sample": [
+          374,
+          1294,
+          390,
+          1325
+        ],
+        "hsv": [
+          [
+            35,
+            70,
+            160
+          ],
+          [
+            85,
+            255,
+            255
+          ]
+        ]
+      },
+      {
+        "type": "hatch_collect_eggs_button",
+        "point": [
+          639,
+          1304
+        ],
+        "sample": [
+          563,
+          1294,
+          578,
+          1325
+        ],
+        "hsv": [
+          [
+            12,
+            90,
+            170
+          ],
+          [
+            40,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": [
+      {
+        "key": "tags",
+        "header": [
+          128,
+          146,
+          296,
+          190
+        ],
+        "step": 43,
+        "options": [
+          "hatch_tag_all",
+          "hatch_tag_mass",
+          "hatch_tag_top",
+          "hatch_tag_hp",
+          "hatch_tag_attack"
+        ],
+        "headers": {
+          "hatch_tag_all": "hatch_tag_hdr_all",
+          "hatch_tag_mass": "hatch_tag_hdr_mass",
+          "hatch_tag_top": "hatch_tag_hdr_top",
+          "hatch_tag_hp": "hatch_tag_hdr_hp",
+          "hatch_tag_attack": "hatch_tag_hdr_attack"
+        }
+      }
+    ]
+  },
+  {
+    "name": "incubator",
+    "source": "tests/fixtures/ui/ja-incubator.jpg",
+    "anchors": [
+      {
+        "file": "incubator-0.png",
+        "point": [
+          179,
+          231
+        ]
+      },
+      {
+        "file": "incubator-1.png",
+        "point": [
+          312,
+          231
+        ]
+      },
+      {
+        "file": "incubator-2.png",
+        "point": [
+          767,
+          1388
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_incubator_title": [
+        450,
+        166
+      ],
+      "hatch_close_button": [
+        800,
+        1420
+      ]
+    },
+    "controls": [
+      {
+        "type": "hatch_cooldown_boost_ready",
+        "point": [
+          480,
+          1357
+        ],
+        "sample": [
+          370,
+          1334,
+          390,
+          1370
+        ],
+        "hsv": [
+          [
+            12,
+            90,
+            170
+          ],
+          [
+            40,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": []
+  },
+  {
+    "name": "result",
+    "source": "tests/fixtures/hatch/hatch-all-result.jpg",
+    "anchors": [
+      {
+        "file": "result-0.png",
+        "point": [
+          347,
+          307
+        ]
+      },
+      {
+        "file": "result-1.png",
+        "point": [
+          124,
+          179
+        ]
+      },
+      {
+        "file": "result-2.png",
+        "point": [
+          558,
+          1204
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_result_title": [
+        450,
+        230
+      ]
+    },
+    "controls": [
+      {
+        "type": "hatch_claim_all_button",
+        "point": [
+          646,
+          1250
+        ],
+        "sample": [
+          715,
+          1230,
+          725,
+          1270
+        ],
+        "hsv": [
+          [
+            12,
+            90,
+            170
+          ],
+          [
+            40,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": []
+  },
+  {
+    "name": "hunt-confirm",
+    "source": "tests/fixtures/ui/ja-hunt-confirm.jpg",
+    "anchors": [
+      {
+        "file": "hunt-confirm-0.png",
+        "point": [
+          336,
+          607
+        ]
+      },
+      {
+        "file": "hunt-confirm-1.png",
+        "point": [
+          517,
+          607
+        ]
+      },
+      {
+        "file": "hunt-confirm-2.png",
+        "point": [
+          192,
+          1390
+        ]
+      }
+    ],
+    "markers": {
+      "hunt_dialog_close_button": [
+        628,
+        1408
+      ]
+    },
+    "controls": [
+      {
+        "type": "hunt_max_group_button",
+        "point": [
+          556,
+          1283
+        ],
+        "sample": [
+          485,
+          1270,
+          500,
+          1300
+        ],
+        "hsv": [
+          [
+            12,
+            90,
+            170
+          ],
+          [
+            40,
+            255,
+            255
+          ]
+        ]
+      },
+      {
+        "type": "hunt_confirm_button",
+        "point": [
+          450,
+          1410
+        ],
+        "sample": [
+          375,
+          1390,
+          388,
+          1420
+        ],
+        "hsv": [
+          [
+            75,
+            45,
+            150
+          ],
+          [
+            105,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": []
+  },
+  {
+    "name": "hunt-preview",
+    "source": "tests/fixtures/ui/ja-hunt.jpg",
+    "anchors": [
+      {
+        "file": "hunt-preview-0.png",
+        "point": [
+          175,
+          520
+        ],
+        "search": [
+          600,
+          1000
+        ]
+      },
+      {
+        "file": "hunt-preview-1.png",
+        "point": [
+          415,
+          518
+        ]
+      },
+      {
+        "file": "hunt-preview-2.png",
+        "point": [
+          245,
+          625
+        ]
+      }
+    ],
+    "markers": {
+      "hunt_button": [
+        312,
+        646
+      ]
+    },
+    "controls": [],
+    "dropdowns": []
+  },
+  {
+    "name": "mail",
+    "source": "tests/fixtures/ui/ja-mail.jpg",
+    "anchors": [
+      {
+        "file": "mail-0.png",
+        "point": [
+          425,
+          210
+        ]
+      },
+      {
+        "file": "mail-1.png",
+        "point": [
+          343,
+          1251
+        ]
+      },
+      {
+        "file": "mail-2.png",
+        "point": [
+          415,
+          1348
+        ]
+      }
+    ],
+    "markers": {
+      "mail_close_button": [
+        450,
+        1380
+      ]
+    },
+    "controls": [
+      {
+        "type": "mail_collect_all_button",
+        "point": [
+          670,
+          1160
+        ],
+        "sample": [
+          615,
+          1140,
+          628,
+          1180
+        ],
+        "hsv": [
+          [
+            12,
+            90,
+            170
+          ],
+          [
+            40,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": []
+  },
+  {
+    "name": "cave",
+    "source": "tests/fixtures/ui/ja-cave.jpg",
+    "anchors": [
+      {
+        "file": "cave-0.png",
+        "point": [
+          810,
+          118
+        ]
+      },
+      {
+        "file": "cave-1.png",
+        "point": [
+          702,
+          1270
+        ]
+      },
+      {
+        "file": "cave-2.png",
+        "point": [
+          376,
+          1101
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_cave_close_button": [
+        735,
+        1305
+      ]
+    },
+    "controls": [
+      {
+        "type": "hatch_cave_select_button",
+        "point": [
+          450,
+          1185
+        ],
+        "sample": [
+          375,
+          1170,
+          389,
+          1200
+        ],
+        "hsv": [
+          [
+            75,
+            45,
+            150
+          ],
+          [
+            105,
+            255,
+            255
+          ]
+        ]
+      },
+      {
+        "type": "hatch_cave_continuous_button",
+        "point": [
+          560,
+          1302
+        ],
+        "sample": [
+          471,
+          1290,
+          485,
+          1320
+        ],
+        "hsv": [
+          [
+            12,
+            90,
+            170
+          ],
+          [
+            40,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": []
+  },
+  {
+    "name": "parent-confirm",
+    "source": "tests/fixtures/ui/ja-parent-confirm.jpg",
+    "anchors": [
+      {
+        "file": "parent-confirm-0.png",
+        "point": [
+          240,
+          645
+        ]
+      },
+      {
+        "file": "parent-confirm-1.png",
+        "point": [
+          289,
+          816
+        ]
+      },
+      {
+        "file": "parent-confirm-2.png",
+        "point": [
+          595,
+          816
+        ]
+      },
+      {
+        "file": "parent-confirm-3.png",
+        "point": [
+          533,
+          337
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_select_confirm_prompt": [
+        450,
+        730
+      ]
+    },
+    "controls": [
+      {
+        "type": "hatch_confirm_yes",
+        "point": [
+          365,
+          845
+        ],
+        "sample": [
+          300,
+          830,
+          315,
+          860
+        ],
+        "hsv": [
+          [
+            75,
+            45,
+            150
+          ],
+          [
+            105,
+            255,
+            255
+          ]
+        ]
+      },
+      {
+        "type": "hatch_confirm_no",
+        "point": [
+          535,
+          845
+        ],
+        "sample": [
+          585,
+          830,
+          600,
+          860
+        ],
+        "hsv": [
+          [
+            0,
+            80,
+            170
+          ],
+          [
+            10,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": []
+  },
+  {
+    "name": "nest-set",
+    "source": "tests/fixtures/hatch/s16-pile-opened-nest-set-tab.jpg",
+    "anchors": [
+      {
+        "file": "nest-set-0.png",
+        "point": [
+          423,
+          477
+        ]
+      },
+      {
+        "file": "nest-set-1.png",
+        "point": [
+          184,
+          619
+        ]
+      },
+      {
+        "file": "nest-set-2.png",
+        "point": [
+          490,
+          620
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_nest_set_title": [
+        450,
+        260
+      ]
+    },
+    "controls": [],
+    "dropdowns": []
+  },
+  {
+    "name": "mail-reward",
+    "source": "tests/fixtures/ui/ja-mail-reward.jpg",
+    "anchors": [
+      {
+        "file": "mail-reward-0.png",
+        "point": [
+          204,
+          671
+        ]
+      },
+      {
+        "file": "mail-reward-1.png",
+        "point": [
+          340,
+          669
+        ]
+      },
+      {
+        "file": "mail-reward-2.png",
+        "point": [
+          361,
+          994
+        ]
+      }
+    ],
+    "markers": {},
+    "controls": [
+      {
+        "type": "mail_reward_collect_button",
+        "point": [
+          450,
+          1025
+        ],
+        "sample": [
+          519,
+          1005,
+          530,
+          1050
+        ],
+        "hsv": [
+          [
+            12,
+            90,
+            170
+          ],
+          [
+            40,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": []
+  }
+]

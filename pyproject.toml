@@ -37,7 +37,10 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-dino_bot = ["dashboard_assets/*.html", "dashboard_assets/*.css", "dashboard_assets/*.js"]
+dino_bot = [
+  "dashboard_assets/*.html", "dashboard_assets/*.css", "dashboard_assets/*.js",
+  "ui_assets/*.json", "ui_assets/*.png",
+]
 
 [tool.setuptools.dynamic]
 version = {attr = "dino_bot.__version__"}

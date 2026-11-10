@@ -1,0 +1,239 @@
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from dino_bot.cull import locate_panel_capacity, probe_dino_count
+from dino_bot.detection import CompositeDetector, OpenCvDetector
+from dino_bot.digits import DigitReader
+from dino_bot.models import Detection, Frame
+from dino_bot.ui_layout import GameUiDetector
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests/fixtures/ui"
+
+
+def frame(name: str) -> Frame:
+    image = cv2.imread(str(FIXTURES / f"ja-{name}.jpg"))
+    assert image is not None
+    return Frame(image)
+
+
+def types(detector, image: Frame) -> set[str]:
+    return {item.type for item in detector.detect(image)}
+
+
+@pytest.mark.parametrize(
+    ("page", "expected"),
+    [
+        ("incubator", {"hatch_incubator_title", "hatch_close_button"}),
+        ("population", {"hatch_my_dino_title"}),
+        ("nest", {"hatch_nest_title", "hatch_nest_gear", "hatch_collect_eggs_button"}),
+        ("select", {"hatch_select_title"}),
+        ("settings", {"hatch_autoplace_title"}),
+        ("hunt", {"hunt_button"}),
+        ("hunt-confirm", {"hunt_max_group_button", "hunt_confirm_button"}),
+        ("mail", {"mail_collect_all_button", "mail_close_button"}),
+        ("mail-reward", {"mail_reward_collect_button"}),
+        ("mail-empty", {"mail_close_button"}),
+        ("cave", {"hatch_cave_select_button", "hatch_cave_close_button"}),
+        (
+            "cave-select",
+            {"hatch_select_title", "hatch_select_weakest_button", "hatch_select_choose_button"},
+        ),
+        (
+            "parent-confirm",
+            {"hatch_select_confirm_prompt", "hatch_confirm_yes", "hatch_confirm_no"},
+        ),
+    ],
+)
+def test_japanese_foreground_pages(page: str, expected: set[str]) -> None:
+    assert expected <= types(GameUiDetector(), frame(page))
+
+
+@pytest.mark.parametrize("page", ["incubator", "select", "settings", "nest"])
+def test_page_recognition_does_not_use_its_title(page: str) -> None:
+    image = frame(page).image.copy()
+    x0, y0, x1, y1 = {
+        "incubator": (100, 130, 775, 208),
+        "select": (300, 273, 600, 324),
+        "settings": (370, 470, 530, 515),
+        "nest": (350, 240, 540, 283),
+    }[page]
+    image[y0:y1, x0:x1] = 240
+    assert types(GameUiDetector(), Frame(image)) == types(GameUiDetector(), frame(page))
+
+
+@pytest.mark.parametrize("page", ["nest", "settings", "select", "hunt-confirm", "incubator"])
+def test_dimmed_background_page_is_not_actionable(page: str) -> None:
+    assert GameUiDetector().detect(Frame((frame(page).image * 0.3).astype(np.uint8))) == []
+
+
+@pytest.mark.parametrize("page", ["current", "map"])
+def test_map_art_does_not_imply_a_dialog(page: str) -> None:
+    assert GameUiDetector().detect(frame(page)) == []
+
+
+def test_dropdown_learns_translated_all_and_verifies_header() -> None:
+    detector = GameUiDetector()
+    assert "hatch_tag_hdr_all" not in types(detector, frame("nest"))
+    options = types(detector, frame("nest-tags"))
+    assert {f"hatch_tag_{role}" for role in ("all", "mass", "top", "hp", "attack")} <= options
+    assert "hatch_tag_hdr_all" not in options
+    assert "hatch_tag_hdr_all" in types(detector, frame("nest"))
+    # The same localized label is used by the foreground parent selector.
+    assert "hatch_tag_hdr_all" in types(detector, frame("select"))
+    detector.on_app_restart()
+    assert "hatch_tag_hdr_all" not in types(detector, frame("nest"))
+
+
+def test_wrapped_japanese_sort_header_is_verified_from_menu() -> None:
+    detector = GameUiDetector()
+    found = types(detector, frame("settings-sort"))
+    assert {
+        "hatch_place_sort_best",
+        "hatch_place_sort_level",
+        "hatch_place_sort_attack",
+        "hatch_place_sort_hp",
+    } <= found
+    assert "hatch_place_hdr_best" not in found
+    assert "hatch_place_hdr_best" in types(detector, frame("settings"))
+
+
+def test_custom_tag_names_keep_the_explicit_ocr_mapping() -> None:
+    detector = GameUiDetector(custom_tag_roles={"attack"})
+    found = types(detector, frame("nest-tags"))
+    assert "hatch_tag_attack" not in found
+    assert "hatch_tag_hp" in found
+
+
+def test_incomplete_menu_does_not_assign_options_or_learn_selection() -> None:
+    image = frame("nest-tags").image.copy()
+    image[365:410, 128:296] = 50
+    detector = GameUiDetector()
+    assert not any(kind.startswith("hatch_tag_") for kind in types(detector, Frame(image)))
+    assert "hatch_tag_hdr_all" not in types(detector, frame("nest"))
+
+
+def test_scoped_verification_and_resolution_mapping() -> None:
+    detector = CompositeDetector(GameUiDetector(), reference_size=(900, 1600))
+    source = frame("hunt-confirm").image
+    scaled = Frame(cv2.resize(source, (1080, 1920)))
+    found = detector.detect_types(scaled, {"hunt_confirm_button"})
+    assert len(found) == 1
+    assert found[0].type == "hunt_confirm_button"
+    assert (found[0].x, found[0].y) == (540, 1692)
+
+
+def test_foreground_selection_hides_legacy_background_templates() -> None:
+    class BackgroundDetector:
+        def detect(self, frame):
+            return [
+                Detection("hatch_nest_title", 450, 260, 1),
+                Detection("map_exit_nest_button", 840, 1300, 1),
+            ]
+
+    detector = CompositeDetector(BackgroundDetector(), GameUiDetector())
+    assert types(detector, frame("select")) == {"hatch_select_title"}
+    assert "map_exit_nest_button" in types(detector, frame("current"))
+
+
+def test_population_readout_survives_translated_title_and_card_shift() -> None:
+    image = frame("population").image.copy()
+    image[325:375, 325:572] = 255
+    shifted = np.zeros_like(image)
+    shifted[35:] = image[:-35]
+    region = locate_panel_capacity(shifted, np.zeros((3, 3), np.uint8))
+    assert region == (370, 425, 530, 470)
+    read = probe_dino_count(
+        shifted, DigitReader(ROOT / "assets/hatch/digits"), capacity_region=region
+    )
+    assert read.fraction == (237, 350)
+
+
+@pytest.mark.parametrize(
+    "page", ["incubator-v3-empty", "incubator-v3-ready", "incubator-v3-permanent-bar-boost-ready"]
+)
+def test_chinese_incubators_share_the_same_layout(page: str) -> None:
+    image = cv2.imread(str(ROOT / f"tests/fixtures/hatch/{page}.jpg"))
+    assert "hatch_incubator_title" in types(GameUiDetector(), Frame(image))
+
+
+def test_existing_template_pipeline_and_ui_detector_work_together() -> None:
+    detector = CompositeDetector(
+        OpenCvDetector(ROOT / "assets/hatch/manifest.json"),
+        GameUiDetector(),
+        reference_size=(900, 1600),
+    )
+    found = detector.detect_types(frame("incubator"), {"hatch_incubator_title"})
+    assert [item.type for item in found] == ["hatch_incubator_title"]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "shop-cooldown-x2",
+        "shop-permanent-egg-speed",
+        "hatch-all-cutscene",
+        "incubator-gold-ticket-confirm-v3",
+    ],
+)
+def test_other_panels_never_become_an_actionable_incubator(page: str) -> None:
+    image = cv2.imread(str(ROOT / f"tests/fixtures/hatch/{page}.jpg"))
+    assert "hatch_incubator_title" not in types(GameUiDetector(), Frame(image))
+
+
+def test_disabled_cave_battle_is_not_a_target() -> None:
+    assert "hatch_cave_continuous_button" not in types(GameUiDetector(), frame("cave"))
+
+
+def test_disabled_controls_cannot_leak_back_from_text_templates() -> None:
+    class LegacyDetector:
+        def detect(self, frame):
+            return [Detection("hatch_cave_continuous_button", 560, 1302, 1)]
+
+    detector = CompositeDetector(LegacyDetector(), GameUiDetector())
+    assert "hatch_cave_continuous_button" not in types(detector, frame("cave"))
+
+
+def test_unknown_yes_no_dialog_does_not_grant_confirmation() -> None:
+    image = np.full((1600, 900, 3), 30, np.uint8)
+    cv2.rectangle(image, (240, 645), (660, 940), (255, 255, 255), -1)
+    cv2.rectangle(image, (290, 810), (440, 880), (220, 220, 130), -1)
+    cv2.rectangle(image, (460, 810), (610, 880), (110, 120, 255), -1)
+    assert GameUiDetector().detect(Frame(image)) == []
+
+
+def test_known_autoplace_prompt_locates_buttons_without_translated_labels() -> None:
+    image = np.full((1600, 900, 3), 20, np.uint8)
+    cv2.rectangle(image, (240, 600), (660, 985), (245, 245, 245), -1)
+    cv2.rectangle(image, (330, 675), (430, 695), (70, 115, 235), -1)
+    cv2.rectangle(image, (290, 853), (446, 934), (220, 220, 130), -1)
+    cv2.rectangle(image, (460, 853), (612, 934), (110, 120, 255), -1)
+    detector = CompositeDetector(GameUiDetector(), reference_size=(900, 1600))
+    found = detector.detect_types(Frame(image), {"hatch_confirm_yes", "hatch_confirm_no"})
+    assert {item.type for item in found} == {"hatch_confirm_yes", "hatch_confirm_no"}
+    assert next(item.x for item in found if item.type == "hatch_confirm_yes") < 450
+    image[853:935, 460:613] = 245
+    assert detector.detect_types(Frame(image), {"hatch_confirm_yes"}) == []
+
+
+def test_mail_collection_verifies_reward_then_empty_mailbox() -> None:
+    from dino_bot.targeting import detection_target
+    from dino_bot.verification import TargetChangedVerifier
+
+    detector = GameUiDetector()
+    before, reward, after = frame("mail"), frame("mail-reward"), frame("mail-empty")
+    first, second, third = (detector.detect(image) for image in (before, reward, after))
+    verifier = TargetChangedVerifier(
+        success_transitions={
+            "mail_collect_all_button": ("mail_reward_collect_button",),
+            "mail_reward_collect_button": ("mail_close_button",),
+        }
+    )
+    collect = next(item for item in first if item.type == "mail_collect_all_button")
+    claim = next(item for item in second if item.type == "mail_reward_collect_button")
+    assert verifier.verify(before, reward, detection_target(collect), first, second).success
+    assert verifier.verify(reward, after, detection_target(claim), second, third).success
+    assert "mail_collect_all_button" not in {item.type for item in third}

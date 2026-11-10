@@ -16,7 +16,6 @@ from .capture import AdbScreencapCapture, MssEmulatorCapture
 from .config import AppConfig
 from .detection import (
     CompositeDetector,
-    HatchAutoplaceDialogDetector,
     HuntCapacityDetector,
     HuntTeamAvailabilityDetector,
     OpenCvDetector,
@@ -52,6 +51,7 @@ from .stalls import (
 )
 from .tag_labels import TagLabelOcrDetector, custom_tag_names, ocr_available
 from .timer_hatch import TimerHatchPlanner
+from .ui_layout import GameUiDetector
 from .verification import TargetChangedVerifier
 
 
@@ -148,6 +148,7 @@ def _create_hunt_engine(config: AppConfig, *, verbose: bool = False) -> BotEngin
         logger.warning("Detector has no assets; bot will observe but cannot choose targets")
     detector = CompositeDetector(
         open_cv_detector,
+        GameUiDetector(),
         HuntTeamAvailabilityDetector(),
         HuntCapacityDetector(),
         TargetTooStrongDetector(),
@@ -469,9 +470,9 @@ def _create_hatch_engine(
         )
         detector = CompositeDetector(
             open_cv_detector,
+            GameUiDetector(custom_tag_roles=set(custom_tag_names(hatch.tag_names))),
             *tag_label_detectors,
             hunt_cv_detector,
-            *([HatchAutoplaceDialogDetector()] if full else []),
             HuntTeamAvailabilityDetector(),
             HuntCapacityDetector(),
             TargetTooStrongDetector(),
@@ -486,6 +487,7 @@ def _create_hatch_engine(
     else:
         detector = CompositeDetector(
             open_cv_detector,
+            GameUiDetector(custom_tag_roles=set(custom_tag_names(hatch.tag_names))),
             *tag_label_detectors,
             reference_size=open_cv_detector.reference_size,
         )

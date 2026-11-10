@@ -470,6 +470,10 @@ class CompositeDetector:
             detector_type = getattr(detector, "target_type", None)
             if detector_type is None or detector_type in target_types:
                 results.extend(detector.detect(working_frame))
+        for detector in self.detectors:
+            filter_detections = getattr(detector, "filter_detections", None)
+            if callable(filter_detections):
+                results = filter_detections(results)
         if scale_x != 1.0 or scale_y != 1.0:
             return [
                 OpenCvDetector._scale_detection(item, scale_x, scale_y)
@@ -1129,7 +1133,9 @@ class HatchAutoplaceDialogDetector:
             image = cv2.resize(image, (width, height), interpolation=cv2.INTER_LINEAR)
 
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-        orange = cv2.inRange(hsv[600:820, 235:665], (0, 70, 120), (18, 255, 255))
+        # Keep the emphasis sample above the buttons and exclude red: a red
+        # No button near y=810 is not evidence of the auto-place prompt.
+        orange = cv2.inRange(hsv[600:800, 235:665], (5, 70, 120), (18, 255, 255))
         if cv2.countNonZero(orange) < 80:
             return []
 
