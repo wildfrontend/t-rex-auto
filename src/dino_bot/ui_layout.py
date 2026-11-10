@@ -128,15 +128,19 @@ def _ink(image: Image) -> np.ndarray | None:
         columns = np.flatnonzero(np.any(line, axis=0))
         if not len(columns) or bottom - top < 4:
             continue
-        line = line[:, columns[0] : columns[-1] + 1]
-        lines.append(
-            cv2.resize(
-                line.astype(np.float32), (max(1, round(line.shape[1] * 32 / line.shape[0])), 32)
-            )
-        )
+        # Wrapping replaces a word space with a line break. Remove blank
+        # columns inside each line as well, so both renderings have the same
+        # glyph sequence instead of shifting every glyph after that break.
+        line = line[:, columns]
+        lines.append(line)
     if not lines:
         return None
-    normalized = cv2.resize(np.concatenate(lines, axis=1).astype(np.float32), (128, 40))
+    # Use one font scale for every line. A line containing a descender ("p")
+    # is taller than "Combination"; stretching each line independently would
+    # enlarge only half of the label when the header wraps onto two lines.
+    line_height = max(line.shape[0] for line in lines)
+    padded = [np.pad(line, ((0, line_height - line.shape[0]), (0, 0))) for line in lines]
+    normalized = cv2.resize(np.concatenate(padded, axis=1).astype(np.float32), (128, 40))
     return cv2.GaussianBlur(normalized, (0, 0), 3)
 
 
@@ -191,7 +195,7 @@ class GameUiDetector:
 
     def filter_detections(self, detections: list[Detection]) -> list[Detection]:
         """Discard UI belonging to pages visible *behind* the foreground modal."""
-        if self._foreground is None:
+        if self._foreground is None or self._foreground.get("passthrough"):
             return detections
         profile = self._foreground
         allowed = set(profile.get("markers", {}))

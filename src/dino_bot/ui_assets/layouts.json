@@ -225,7 +225,34 @@
         350
       ]
     },
-    "controls": [],
+    "controls": [
+      {
+        "type": "hatch_my_dino_clear_available",
+        "point": [
+          194,
+          408
+        ],
+        "sample": [
+          184,
+          399,
+          204,
+          417
+        ],
+        "hsv": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            180,
+            255,
+            130
+          ]
+        ],
+        "min_ratio": 0.2
+      }
+    ],
     "dropdowns": [],
     "capacity": [
       370,
@@ -930,5 +957,224 @@
       }
     ],
     "dropdowns": []
+  },
+  {
+    "name": "cave-result",
+    "source": "tests/fixtures/ui/en-cave-result.jpg",
+    "anchors": [
+      {
+        "file": "cave-result-0.png",
+        "point": [
+          378,
+          198
+        ]
+      },
+      {
+        "file": "cave-result-1.png",
+        "point": [
+          426,
+          706
+        ]
+      },
+      {
+        "file": "cave-result-2.png",
+        "point": [
+          414,
+          972
+        ]
+      }
+    ],
+    "markers": {},
+    "controls": [
+      {
+        "type": "hatch_claim_button",
+        "point": [
+          450,
+          1170
+        ],
+        "sample": [
+          345,
+          1155,
+          360,
+          1200
+        ],
+        "hsv": [
+          [
+            75,
+            45,
+            150
+          ],
+          [
+            105,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": []
+  },
+  {
+    "name": "ticket-confirm",
+    "source": "tests/fixtures/ui/en-ticket-confirm.jpg",
+    "anchors": [
+      {
+        "file": "ticket-confirm-0.png",
+        "point": [
+          306,
+          830
+        ]
+      },
+      {
+        "file": "ticket-confirm-1.png",
+        "point": [
+          235,
+          654
+        ]
+      },
+      {
+        "file": "ticket-confirm-2.png",
+        "point": [
+          593,
+          826
+        ]
+      }
+    ],
+    "markers": {},
+    "controls": [
+      {
+        "type": "hatch_confirm_yes",
+        "point": [
+          365,
+          854
+        ],
+        "sample": [
+          353,
+          826,
+          368,
+          838
+        ],
+        "hsv": [
+          [
+            85,
+            45,
+            150
+          ],
+          [
+            115,
+            255,
+            255
+          ]
+        ]
+      },
+      {
+        "type": "hatch_confirm_no",
+        "point": [
+          535,
+          854
+        ],
+        "sample": [
+          585,
+          835,
+          599,
+          871
+        ],
+        "hsv": [
+          [
+            0,
+            80,
+            170
+          ],
+          [
+            10,
+            255,
+            255
+          ]
+        ]
+      }
+    ],
+    "dropdowns": []
+  },
+  {
+    "name": "dinosaur-detail",
+    "source": "tests/fixtures/ui/en-dinosaur-detail.jpg",
+    "anchors": [
+      {
+        "file": "dinosaur-detail-0.png",
+        "point": [
+          476,
+          599
+        ]
+      },
+      {
+        "file": "dinosaur-detail-1.png",
+        "point": [
+          476,
+          653
+        ]
+      },
+      {
+        "file": "dinosaur-detail-2.png",
+        "point": [
+          476,
+          718
+        ]
+      },
+      {
+        "file": "dinosaur-detail-3.png",
+        "point": [
+          200,
+          447
+        ]
+      }
+    ],
+    "markers": {
+      "hatch_dinosaur_detail": [
+        450,
+        500
+      ]
+    },
+    "controls": [],
+    "dropdowns": []
+  },
+  {
+    "name": "hunt-map",
+    "source": "tests/fixtures/ui/en-hunt-map.jpg",
+    "anchors": [
+      {
+        "file": "hunt-map-0.png",
+        "point": [
+          811,
+          1270
+        ]
+      },
+      {
+        "file": "hunt-map-1.png",
+        "point": [
+          810,
+          1186
+        ]
+      },
+      {
+        "file": "hunt-map-2.png",
+        "point": [
+          735,
+          224
+        ]
+      }
+    ],
+    "markers": {
+      "map_exit_nest_button": [
+        841,
+        1295
+      ],
+      "mailbox_button": [
+        841,
+        1210
+      ]
+    },
+    "controls": [],
+    "dropdowns": [],
+    "passthrough": true
   }
 ]

@@ -444,6 +444,9 @@ PILE_BUTTON_WIDTH_RANGE = (130.0, 200.0)
 PILE_BUTTON_HEIGHT_RANGE = (55.0, 100.0)
 PILE_BUTTON_MIN_FILL = 0.45
 PILE_BUTTON_MIN_Y = 1000.0
+# HUD controls stay in the bottom screen band as the camera moves. An empty
+# cyan incubator basin higher on the map can have the same size and fill.
+PILE_BUTTON_BOTTOM_BAND_PX = 300.0
 PILE_BUTTON_MAX_X_OFFSET = 180.0
 # Clearance kept above the button: lands on the front eggs of the pile.
 PILE_BUTTON_TAP_ABOVE_PX = 70.0
@@ -481,6 +484,7 @@ def pile_action_button(
             <= PILE_BUTTON_HEIGHT_RANGE[1] * scale
             and area >= PILE_BUTTON_MIN_FILL * width * height
             and y >= PILE_BUTTON_MIN_Y * scale
+            and y >= frame.height - PILE_BUTTON_BOTTOM_BAND_PX * scale
             and abs(center_x - frame.width / 2.0) <= PILE_BUTTON_MAX_X_OFFSET * scale
         ):
             candidates.append((area, x, y, x + width, y + height))

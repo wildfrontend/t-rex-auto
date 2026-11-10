@@ -1640,6 +1640,8 @@ def test_full_hatch_preflight_starts_initial_screening_before_first_egg_pile_tap
     assert target is not None and target.type == PANEL_OPEN
     assert planner._stage == "capacity_preflight"
     assert PANEL_TITLE in planner.planning_detection_types()
+    assert "hatch_my_dino_clear_available" in planner.planning_detection_types()
+    assert hatch.CLOSE_BUTTON in planner.planning_detection_types()
     planner.on_action_success(target.type)
 
     # A real capture: the planner finds the panel in the frame itself.

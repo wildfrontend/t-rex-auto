@@ -72,7 +72,7 @@ def test_dimmed_background_page_is_not_actionable(page: str) -> None:
 
 @pytest.mark.parametrize("page", ["current", "map"])
 def test_map_art_does_not_imply_a_dialog(page: str) -> None:
-    assert GameUiDetector().detect(frame(page)) == []
+    assert types(GameUiDetector(), frame(page)) <= {"map_exit_nest_button", "mailbox_button"}
 
 
 def test_dropdown_learns_translated_all_and_verifies_header() -> None:
@@ -99,6 +99,42 @@ def test_wrapped_japanese_sort_header_is_verified_from_menu() -> None:
     } <= found
     assert "hatch_place_hdr_best" not in found
     assert "hatch_place_hdr_best" in types(detector, frame("settings"))
+
+
+def test_english_wrapped_header_keeps_a_common_font_scale() -> None:
+    detector = GameUiDetector()
+    menu = Frame(cv2.imread(str(FIXTURES / "en-settings-sort.jpg")))
+    header = Frame(cv2.imread(str(FIXTURES / "en-settings.jpg")))
+    assert "hatch_place_hdr_best" not in types(detector, header)
+    assert "hatch_place_sort_best" in types(detector, menu)
+    found = detector.detect_types(header, {"hatch_place_hdr_best"})
+    assert [(item.type, item.x, item.y) for item in found] == [("hatch_place_hdr_best", 450, 577)]
+
+
+def test_english_cave_result_claim_uses_art_and_control_state() -> None:
+    image = cv2.imread(str(FIXTURES / "en-cave-result.jpg"))
+    detector = GameUiDetector()
+    found = detector.detect_types(Frame(image), {"hatch_claim_button"})
+    assert [(item.x, item.y) for item in found] == [(450, 1170)]
+    # Erase LOSE and CLAIM; the cave, population and bone icons still prove
+    # which screen this is. A disabled claim must remain inactionable.
+    image[380:445, 350:550] = 240
+    image[1140:1205, 390:520] = (220, 220, 130)
+    assert "hatch_claim_button" in types(detector, Frame(image))
+    image[1110:1240, 330:570] = 150
+    assert "hatch_claim_button" not in types(detector, Frame(image))
+
+
+def test_english_ticket_dialog_proves_both_buttons_without_reading_no() -> None:
+    image = cv2.imread(str(FIXTURES / "en-ticket-confirm.jpg"))
+    detector = GameUiDetector()
+    image[831:866, 493:577] = (110, 120, 255)
+    found = detector.detect_types(Frame(image), {"hatch_confirm_yes", "hatch_confirm_no"})
+    assert {item.type for item in found} == {"hatch_confirm_yes", "hatch_confirm_no"}
+    # The ticket art is essential evidence; button colours alone do not prove
+    # that this confirmation spends a cooldown ticket.
+    image[825:878, 303:353] = (210, 175, 95)
+    assert detector.detect_types(Frame(image), {"hatch_confirm_yes", "hatch_confirm_no"}) == []
 
 
 def test_custom_tag_names_keep_the_explicit_ocr_mapping() -> None:
@@ -150,6 +186,75 @@ def test_population_readout_survives_translated_title_and_card_shift() -> None:
         shifted, DigitReader(ROOT / "assets/hatch/digits"), capacity_region=region
     )
     assert read.fraction == (237, 350)
+
+
+def test_capacity_preflight_closes_an_incubator_before_opening_population() -> None:
+    from dino_bot.full_hatch import PanelCapacityPlanner
+
+    planner = PanelCapacityPlanner(DigitReader(ROOT / "assets/hatch/digits"), threshold=330)
+    source = frame("incubator")
+    detector = GameUiDetector()
+    detections = detector.detect_types(source, planner.planning_detection_types())
+    target = planner.choose(source, detections)
+    assert target.type == "hatch_close_button"
+    assert (target.x, target.y) == (800, 1420)
+
+
+def test_capacity_preflight_clears_available_filter_before_trusting_count() -> None:
+    from dino_bot.full_hatch import PanelCapacityPlanner
+
+    planner = PanelCapacityPlanner(DigitReader(ROOT / "assets/hatch/digits"), threshold=330)
+    source = frame("population")
+    detector = GameUiDetector()
+    detections = detector.detect_types(source, planner.planning_detection_types())
+    target = planner.choose(source, detections)
+    assert target.type == "hatch_my_dino_clear_available"
+    assert planner.last_capacity is None
+    # After the actual checkbox ink disappears, this state target disappears
+    # too; emitting a click alone never marks the filter as cleared.
+    source.image[399:417, 184:204] = 255
+    detections = detector.detect_types(source, planner.planning_detection_types())
+    assert "hatch_my_dino_clear_available" not in {item.type for item in detections}
+    assert planner.choose(source, detections).type == "hatch_my_dino_close"
+
+
+def test_english_dinosaur_detail_is_dismissed_without_legacy_prompt_misread() -> None:
+    from dino_bot.full_hatch import HatchHomeRecoveryPlanner
+
+    source = Frame(cv2.imread(str(FIXTURES / "en-dinosaur-detail.jpg")))
+    detector = GameUiDetector()
+    detections = detector.detect(source)
+    assert {item.type for item in detections} == {"hatch_dinosaur_detail"}
+    planner = HatchHomeRecoveryPlanner()
+    target = planner.choose(source, detections)
+    assert target.type == "hatch_recovery_dinosaur_detail_dismiss"
+    assert (target.x, target.y) == (50, 800)
+
+
+def test_english_hunt_map_home_icon_does_not_need_the_old_count_badge() -> None:
+    from dino_bot.full_hatch import RECOVERY_DETECTION_TYPES, HatchHomeRecoveryPlanner
+
+    source = Frame(cv2.imread(str(FIXTURES / "en-hunt-map.jpg")))
+    detector = GameUiDetector()
+    detections = detector.detect_types(source, RECOVERY_DETECTION_TYPES)
+    assert "map_exit_nest_button" in {item.type for item in detections}
+    target = HatchHomeRecoveryPlanner().choose(source, detections)
+    assert target.type == "hatch_recovery_map_exit"
+    # Map HUD evidence must not discard dynamically detected dinosaurs.
+    dinosaur = Detection("dinosaur", 450, 700, 1)
+    assert dinosaur in detector.filter_detections([*detections, dinosaur])
+
+
+def test_empty_incubator_water_is_not_a_home_hud_button() -> None:
+    from dino_bot.full_hatch import _egg_pile_safe_tap
+    from dino_bot.hatch import pile_action_button
+
+    # Preserve the thin cyan base strip: JPEG quantization changes its HSV.
+    source = Frame(cv2.imread(str(FIXTURES / "en-home-empty-incubator.png")))
+    assert pile_action_button(source) is None
+    point = _egg_pile_safe_tap(source)
+    assert point is not None
+    assert 380 <= point[0] <= 520 and 1199 <= point[1] <= 1259
 
 
 @pytest.mark.parametrize(

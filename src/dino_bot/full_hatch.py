@@ -96,6 +96,8 @@ NEST_BUBBLE = "hatch_nest_bubble"
 RECOVERY_BUBBLE_DISMISS = "hatch_recovery_bubble_dismiss"
 PANEL_OPEN = "hatch_my_dino_open"
 PANEL_CLOSE = "hatch_my_dino_close"
+PANEL_CLEAR_AVAILABLE = "hatch_my_dino_clear_available"
+DINOSAUR_DETAIL = "hatch_dinosaur_detail"
 AUTOPLACE_TITLE = "hatch_autoplace_title"
 AUTOPLACE_PROMPT = "hatch_autoplace_prompt"
 AUTOPLACE_SORT_HEADER = "hatch_autoplace_sort_header"
@@ -265,6 +267,7 @@ DEFAULT_TARGET_ACTIONS: dict[str, str] = {
     RECOVERY_BUBBLE_DISMISS: "tap",
     PANEL_OPEN: "tap",
     PANEL_CLOSE: "tap",
+    PANEL_CLEAR_AVAILABLE: "tap",
     CAVE_SELECT_BUTTON: "tap",
     SELECT_TAG_HEADER: "tap",
     nest_filter_feature.TAG_ALL: "tap",
@@ -318,6 +321,7 @@ DEFAULT_POST_ACTION_DELAYS_MS: dict[str, int] = {
     RECOVERY_BUBBLE_DISMISS: 2500,
     PANEL_OPEN: 3000,
     PANEL_CLOSE: 2500,
+    PANEL_CLEAR_AVAILABLE: 2500,
     CAVE_SELECT_BUTTON: 3500,
     SELECT_TAG_HEADER: 2500,
     SELECT_WEAKEST_BUTTON: 3500,
@@ -563,6 +567,7 @@ MAX_HOME_RECOVERY_SECONDS = 45.0
 
 HOME_FOREGROUND_TYPES: frozenset[str] = frozenset(
     {
+        DINOSAUR_DETAIL,
         hatch_feature.INCUBATOR_TITLE,
         hatch_feature.HATCH_BUTTON,
         hatch_feature.CLAIM_BUTTON,
@@ -1698,11 +1703,14 @@ class HatchHomeRecoveryPlanner:
         # after an egg-pile miss; then dismiss through the empty mask at the
         # left edge, never through Expel or either growth button on the card.
         dinosaur_detail_obstruction = (
-            self.expect_dinosaur_detail
-            and notice_misread
-            and bool(by_type.get(hatch_feature.HOME_ANCHOR))
-            and bool(by_type.get(FOREST_RECENTER))
-            and not is_home_screen(frame, home_detections)
+            DINOSAUR_DETAIL in by_type
+            or (
+                self.expect_dinosaur_detail
+                and notice_misread
+                and bool(by_type.get(hatch_feature.HOME_ANCHOR))
+                and bool(by_type.get(FOREST_RECENTER))
+                and not is_home_screen(frame, home_detections)
+            )
         )
         if (
             dinosaur_detail_obstruction
@@ -2542,7 +2550,15 @@ class PanelCapacityPlanner:
         return self._last_capacity
 
     def planning_detection_types(self) -> frozenset[str] | None:
-        return frozenset({PANEL_TITLE})
+        return frozenset(
+            {
+                PANEL_TITLE,
+                PANEL_CLEAR_AVAILABLE,
+                DINOSAUR_DETAIL,
+                hatch_feature.INCUBATOR_TITLE,
+                hatch_feature.CLOSE_BUTTON,
+            }
+        )
 
     def on_action_success(self, target_type: str) -> None:
         return None
@@ -2557,6 +2573,7 @@ class PanelCapacityPlanner:
     ) -> Target | None:
         if self._complete:
             return None
+        by_type = _group(detections)
         region = locate_panel_capacity(frame.image, self.panel_template)
         panel_open = region is not None
         if not panel_open:
@@ -2564,12 +2581,27 @@ class PanelCapacityPlanner:
                 # The close tap landed; the reading is already banked.
                 self._complete = True
                 return None
+            # A resumed run can still be inside the incubator. The population
+            # shortcut is on home; tapping its coordinate here is inert.
+            if by_type.get(hatch_feature.INCUBATOR_TITLE):
+                close = best_detection(by_type.get(hatch_feature.CLOSE_BUTTON))
+                return detection_target(close) if close is not None else None
+            if by_type.get(DINOSAUR_DETAIL):
+                return synthetic_target(
+                    RECOVERY_DINOSAUR_DETAIL_DISMISS,
+                    *_scaled(frame, NEST_MASK_POINT, self.reference_width),
+                )
             self._stage = "open_panel"
             return synthetic_target(
                 PANEL_OPEN,
                 *_scaled(frame, PANEL_OPEN_POINT, self.reference_width),
             )
         assert region is not None
+        # Available is a view filter, so its fraction is not total population.
+        # Clear the proven checked control before trusting the capacity read.
+        available = best_detection(by_type.get(PANEL_CLEAR_AVAILABLE))
+        if available is not None:
+            return detection_target(available)
         read = probe_dino_count(
             frame.image,
             self.reader,
@@ -3600,7 +3632,9 @@ class FullHatchPlanner:
         if self._stage == "cave":
             return CAVE_DETECTION_TYPES
         if self._stage == "capacity_preflight":
-            return CAVE_DETECTION_TYPES
+            return CAVE_DETECTION_TYPES | frozenset(
+                {PANEL_CLEAR_AVAILABLE, hatch_feature.CLOSE_BUTTON}
+            )
         return RECOVERY_DETECTION_TYPES
 
     def is_hunt_cooldown_active(self) -> bool:
