@@ -415,6 +415,12 @@
     "controls": [
       {
         "type": "hatch_cooldown_boost_ready",
+        "anchors": [
+          {
+            "file": "incubator-boost-ticket.png",
+            "point": [602, 1338]
+          }
+        ],
         "point": [
           480,
           1357
@@ -437,6 +443,18 @@
             255
           ]
         ]
+      },
+      {
+        "type": "hatch_cooldown_boost_ready",
+        "anchors": [
+          {
+            "file": "incubator-boost-ticket.png",
+            "point": [602, 1283]
+          }
+        ],
+        "point": [480, 1302],
+        "sample": [370, 1279, 390, 1315],
+        "hsv": [[12, 90, 170], [40, 255, 255]]
       }
     ],
     "dropdowns": []

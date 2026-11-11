@@ -265,6 +265,82 @@ def test_chinese_incubators_share_the_same_layout(page: str) -> None:
     assert "hatch_incubator_title" in types(GameUiDetector(), Frame(image))
 
 
+def _ready_ticket_panel(maxed: bool) -> np.ndarray:
+    ready = cv2.imread(
+        str(ROOT / "tests/fixtures/hatch/incubator-v3-permanent-bar-boost-ready.jpg")
+    )
+    if not maxed:
+        return ready
+    image = cv2.imread(str(ROOT / "tests/fixtures/hatch/incubator-v3-empty.jpg"))
+    # Reproduce S9's maxed layout with the real ready ticket bar. The maxed
+    # fixture was captured while its boost was running, 55px above S16's row.
+    image[1258:1360, 245:660] = ready[1313:1415, 245:660]
+    return image
+
+
+@pytest.mark.parametrize("maxed", [False, True])
+@pytest.mark.parametrize("erase_label", [False, True])
+@pytest.mark.parametrize("width", [450, 900])
+def test_ticket_boost_survives_the_pipeline_in_both_layouts(maxed, erase_label, width) -> None:
+    from dino_bot.full_hatch import HATCH_BOOST_READY, _hatch_boost_button
+
+    image = _ready_ticket_panel(maxed)
+    y = 1302 if maxed else 1357
+    if erase_label:
+        image[y - 18 : y + 18, 395:565] = image[y, 380]
+    source = Frame(cv2.resize(image, (width, round(width * 1600 / 900))))
+    detector = CompositeDetector(
+        OpenCvDetector(ROOT / "assets/hatch/manifest.json"),
+        GameUiDetector(),
+        reference_size=(900, 1600),
+    )
+    found = detector.detect_types(source, {HATCH_BOOST_READY})
+    point = _hatch_boost_button(source, found)
+    assert point is not None
+    assert abs(point[0] - 480 * width / 900) <= 1
+    assert abs(point[1] - y * width / 900) <= 1
+
+
+@pytest.mark.parametrize("page", ["incubator-v3-empty", "incubator-v3-ready"])
+def test_running_ticket_cannot_leak_back_from_a_legacy_match(page) -> None:
+    from dino_bot.full_hatch import HATCH_BOOST_READY
+
+    class LegacyDetector:
+        def detect(self, frame):
+            return [Detection(HATCH_BOOST_READY, 480, 1302, 1)]
+
+    source = Frame(cv2.imread(str(ROOT / f"tests/fixtures/hatch/{page}.jpg")))
+    detector = CompositeDetector(LegacyDetector(), GameUiDetector())
+    assert HATCH_BOOST_READY not in types(detector, source)
+
+
+def test_orange_permanent_upgrade_is_never_a_ticket_boost() -> None:
+    from dino_bot.full_hatch import HATCH_BOOST_READY
+
+    image = _ready_ticket_panel(False)
+    # Keep the real orange purchase bar occupying the upper candidate row;
+    # remove the actual ticket bar underneath it.
+    image[1310:1415, 245:660] = 245
+    assert HATCH_BOOST_READY not in types(GameUiDetector(), Frame(image))
+
+
+def test_manual_boost_countdown_aligns_schedule_without_spending_stock(tmp_path) -> None:
+    from dino_bot.full_hatch import FullHatchPlanner
+    from dino_bot.hatch_inventory import HatchBoostInventoryStore
+
+    source = Frame(cv2.imread(str(ROOT / "tests/fixtures/hatch/incubator-v3-empty.jpg")))
+    inventory = HatchBoostInventoryStore(tmp_path / "stats.sqlite3", clock=lambda: 10_000)
+    inventory.set_enabled(True)
+    planner = FullHatchPlanner(
+        DigitReader(ROOT / "assets/hatch/digits"),
+        egg_pile_point=(450, 1330), boost_inventory=inventory,
+    )
+    assert not planner._sync_boost_from_screen(source, GameUiDetector().detect(source))
+    assert inventory.ready_delay_seconds() == 406  # captured gray bar reads 00:06:46
+    assert inventory.snapshot().remaining == 100
+    assert inventory.snapshot().used_total == 0
+
+
 def test_existing_template_pipeline_and_ui_detector_work_together() -> None:
     detector = CompositeDetector(
         OpenCvDetector(ROOT / "assets/hatch/manifest.json"),

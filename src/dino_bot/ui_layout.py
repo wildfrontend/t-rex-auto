@@ -27,7 +27,10 @@ REFERENCE_SIZE = (900, 1600)
 def _profiles() -> tuple[dict[str, Any], ...]:
     profiles = json.loads((ASSETS / "layouts.json").read_text(encoding="utf-8"))
     for profile in profiles:
-        for anchor in profile["anchors"]:
+        anchors = [*profile["anchors"]]
+        for control in profile.get("controls", []):
+            anchors.extend(control.get("anchors", []))
+        for anchor in anchors:
             anchor["image"] = cv2.imread(str(ASSETS / anchor["file"]))
             if anchor["image"] is None:
                 raise ValueError(f"Missing UI layout anchor: {anchor['file']}")
@@ -268,6 +271,14 @@ class GameUiDetector:
         for kind, point in profile.get("markers", {}).items():
             emit(kind, point)
         for control in profile.get("controls", []):
+            # A ready ticket bar moves up when permanent egg speed is maxed.
+            # Its ticket art distinguishes it from the orange purchase bar
+            # that occupies the upper row on accounts still buying upgrades.
+            if any(
+                _match(image, anchor, dx, dy) is None
+                for anchor in control.get("anchors", [])
+            ):
+                continue
             x0, y0, x1, y1 = control["sample"]
             roi = image[y0 + dy : y1 + dy, x0 + dx : x1 + dx]
             if roi.size == 0:
