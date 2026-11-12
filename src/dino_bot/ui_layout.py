@@ -249,6 +249,10 @@ class GameUiDetector:
             return detections
         profile = self._foreground
         allowed = set(profile.get("markers", {}))
+        if profile.get("name") == "incubator":
+            # Ready-egg labels belong to the foreground grid. Keep their
+            # template matches when population headroom rules out Hatch All.
+            allowed.add("hatch_label")
         allowed.update({"hatch_incubator_full_toast", "hatch_autoplace_unavailable"})
         allowed.update(self._verified_controls)
         for dropdown in profile.get("dropdowns", []):

@@ -340,7 +340,7 @@ def test_s9_config_inherits_the_shared_windows_base() -> None:
     assert config.detector.manifest == config_path.parent / "assets" / "manifest.json"
 
 
-def test_s13_instance_allows_single_hatch_stages_without_changing_main() -> None:
+def test_instances_only_allow_custom_workflow() -> None:
     registry_path = Path(__file__).resolve().parents[1] / "instances.json"
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     modes = {
@@ -352,13 +352,8 @@ def test_s13_instance_allows_single_hatch_stages_without_changing_main() -> None
     }
 
     assert config_paths["main"] == "instances/s9/config.json"
-    assert modes["main"] == {"hunt", "hatch-hunt", "custom-workflow"}
-    assert modes["s13"] == {
-        "hunt",
-        "hatch-hunt",
-        "custom-workflow",
-        "hatch-stage",
-    }
+    assert config_paths["s13"] == "instances/s13/config.json"
+    assert all(allowed == {"custom-workflow"} for allowed in modes.values())
 
 
 def test_packaged_instance_config_inherits_shared_app_config(tmp_path: Path) -> None:

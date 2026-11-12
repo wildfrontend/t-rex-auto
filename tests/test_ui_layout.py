@@ -167,6 +167,7 @@ def test_foreground_selection_hides_legacy_background_templates() -> None:
         def detect(self, frame):
             return [
                 Detection("hatch_nest_title", 450, 260, 1),
+                Detection("hatch_label", 270, 436, 1),
                 Detection("map_exit_nest_button", 840, 1300, 1),
             ]
 
@@ -263,6 +264,35 @@ def test_empty_incubator_water_is_not_a_home_hud_button() -> None:
 def test_chinese_incubators_share_the_same_layout(page: str) -> None:
     image = cv2.imread(str(ROOT / f"tests/fixtures/hatch/{page}.jpg"))
     assert "hatch_incubator_title" in types(GameUiDetector(), Frame(image))
+
+
+@pytest.mark.parametrize("width", [450, 900])
+@pytest.mark.parametrize(
+    ("headroom", "expected"), [(8, "hatch_label"), (9, "hatch_all_button")]
+)
+def test_population_headroom_controls_hatching_through_the_ui_pipeline(
+    width: int, headroom: int, expected: str,
+) -> None:
+    from dino_bot.full_hatch import FullHatchPlanner
+
+    image = cv2.imread(str(ROOT / "tests/fixtures/hatch/incubator-v3-ready.jpg"))
+    source = Frame(cv2.resize(image, (width, round(width * 1600 / 900))))
+    detector = CompositeDetector(
+        OpenCvDetector(ROOT / "assets/hatch/manifest.json"),
+        GameUiDetector(),
+        reference_size=(900, 1600),
+    )
+    planner = FullHatchPlanner(
+        DigitReader(ROOT / "assets/hatch/digits"),
+        egg_pile_point=(450, 1330), enabled_stages=("hatch",),
+    )
+    planner._capacity_checked = True
+    planner._cave_population = planner.cull_threshold - headroom
+    found = detector.detect_types(source, planner.planning_detection_types())
+
+    target = planner.choose(source, found)
+
+    assert target is not None and target.type == expected
 
 
 def _ready_ticket_panel(maxed: bool) -> np.ndarray:
