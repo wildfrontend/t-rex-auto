@@ -5,7 +5,7 @@ const eventNames = {
   hatch: "孵化並取得恐龍",
   nest_collect_batch: "收集所有巢蛋",
   replacement: "親代替換完成",
-  autoplace_top: "頂尖自動放置完成",
+  autoplace_top: "最佳屬性自動放置完成",
   autoplace_mass: "量產自動放置完成",
   cull_removed: "洞穴淘汰完成",
   verification_failure: "操作驗證失敗",
@@ -15,7 +15,7 @@ const eventNames = {
 const customWorkflowStageLabels = {
   attack: "攻擊親代",
   hp: "HP 親代",
-  top: "頂尖配置",
+  top: "最佳屬性配置",
   mass: "量產配置",
   collect: "收集巢蛋",
   cave: "洞穴淘汰",
@@ -105,9 +105,7 @@ function renderInstances(items) {
       <div class="instance-card-meta"><span>${escapeHtml(DinoI18n.message(active.mode_label || "未啟動"))}</span><span>${escapeHtml(statusStage((active.status || {}).current_stage))}</span>${stopTimer.active ? `<span>${t("停止倒數 {time}", { time: formatLongDuration(stopTimer.remaining_seconds) })}</span>` : ""}</div>
       <div class="instance-card-actions">
         <button type="button" data-instance-action="select" data-instance-id="${escapeHtml(item.id)}">${escapeHtml(t("檢視"))}</button>
-        ${startButton("hatch-hunt", t("孵蛋＋狩獵"))}
         ${startButton("custom-workflow", t("自訂循環"))}
-        ${startButton("hunt", t("純狩獵"))}
         <button type="button" data-instance-action="edit" data-instance-id="${escapeHtml(item.id)}">${escapeHtml(t("設定"))}</button>
         <button type="button" class="danger" data-instance-action="stop" data-instance-id="${escapeHtml(item.id)}">${escapeHtml(t("停止"))}</button>
       </div>
@@ -217,7 +215,7 @@ function render(data) {
     : stock <= 0 ? t("等待補充庫存")
     : !data.active?.running ? t("等待 Bot 啟動")
     : !["hatch-hunt", "custom-workflow", "hatch-full"].includes(data.active.feature)
-      ? t("適用於自動孵蛋與自訂循環模式")
+      ? t("適用於自訂流程")
     : boostWait > 0
       ? t("最早可再檢查：{minutes} 分 {seconds} 秒{reason}", { minutes: Math.floor(boostWait / 60), seconds: boostWait % 60, reason: inventory.waiting_reason ? `（${DinoI18n.message(inventory.waiting_reason)}）` : "" })
       : t("等待孵化器檢查；計時模式會在到期時自動檢查");

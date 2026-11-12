@@ -42,13 +42,11 @@ def _match(
     anchor: dict[str, Any],
     dx: int = 0,
     dy: int = 0,
-    *,
-    primary: bool = False,
 ) -> tuple[float, int, int] | None:
     x, y = anchor["point"]
     template = anchor["image"]
     height, width = template.shape[:2]
-    rx, ry = anchor.get("search", [5, 5]) if primary else (5, 5)
+    rx, ry = anchor.get("search", [5, 5])
     x0, y0 = max(0, x + dx - rx), max(0, y + dy - ry)
     x1 = min(image.shape[1], x + dx + rx + width)
     y1 = min(image.shape[0], y + dy + ry + height)
@@ -62,25 +60,74 @@ def _match(
     matched = roi[my : my + height, mx : mx + width]
     # Correlation alone also accepts the same icon under a black modal veil.
     error = float(np.abs(matched.astype(np.float32) - template).mean())
-    if error > 18:
+    if error > anchor.get("max_error", 18):
         return None
     return float(score), x0 + mx - x, y0 + my - y
 
 
 def _page(image: Image) -> tuple[dict[str, Any], int, int, float] | None:
     for profile in _profiles():
-        primary = _match(image, profile["anchors"][0], primary=True)
+        primary = _match(image, profile["anchors"][0])
         if primary is None:
             continue
         score, dx, dy = primary
         for anchor in profile["anchors"][1:]:
             match = _match(image, anchor, dx, dy)
-            if match is None or abs(match[1] - dx) > 5 or abs(match[2] - dy) > 5:
+            if match is None or (
+                not anchor.get("independent")
+                and (abs(match[1] - dx) > 5 or abs(match[2] - dy) > 5)
+            ):
                 break
             score = min(score, match[0])
         else:
             return profile, dx, dy, score
     return None
+
+
+def _result_claim_point(image: Image, dx: int, dy: int) -> tuple[int, int] | None:
+    """Locate Claim All within a proven result panel's three-button row."""
+    left, top = 145 + dx, 1100 + dy
+    roi = image[top : 1320 + dy, left : 755 + dx]
+    if roi.size == 0:
+        return None
+    hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+    buttons: list[tuple[int, int, int, int]] = []
+    for ranges in (
+        (((75, 45, 150), (115, 255, 255)),),  # Select
+        (  # Expel can be disabled while Claim All remains actionable.
+            ((0, 90, 150), (12, 255, 255)),
+            ((170, 90, 150), (179, 255, 255)),
+            ((0, 0, 100), (179, 35, 210)),
+        ),
+        (((12, 90, 170), (40, 255, 255)),),  # Claim All
+    ):
+        mask = np.zeros(hsv.shape[:2], np.uint8)
+        for lo, hi in ranges:
+            mask |= cv2.inRange(hsv, np.array(lo), np.array(hi))
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        candidates = [cv2.boundingRect(contour) for contour in contours]
+        candidates = [
+            box for box in candidates
+            if 90 <= box[2] <= 300 and 55 <= box[3] <= 150
+            and cv2.countNonZero(mask[box[1] : box[1] + box[3], box[0] : box[0] + box[2]])
+            >= box[2] * box[3] * 0.4
+        ]
+        if not candidates:
+            return None
+        buttons.append(max(candidates, key=lambda box: box[2] * box[3]))
+    # All three controls must form one ordered, non-overlapping row. Neither
+    # Select nor Expel is ever emitted as an action by this detector.
+    if max(y + h / 2 for _, y, _, h in buttons) - min(
+        y + h / 2 for _, y, _, h in buttons
+    ) > 12:
+        return None
+    if any(
+        not 0 <= right[0] - (left[0] + left[2]) <= 60
+        for left, right in zip(buttons, buttons[1:], strict=False)
+    ):
+        return None
+    x, y, w, h = buttons[-1]
+    return round(left + x + w / 2 - dx), round(top + y + h / 2 - dy)
 
 
 def locate_population_capacity(image: Image) -> tuple[float, float, float, float] | None:
@@ -95,7 +142,7 @@ def locate_population_capacity(image: Image) -> tuple[float, float, float, float
     for profile in _profiles():
         if profile["name"] != "population":
             continue
-        primary = _match(working, profile["anchors"][0], primary=True)
+        primary = _match(working, profile["anchors"][0])
         if primary is None:
             continue
         _, dx, dy = primary
@@ -270,6 +317,11 @@ class GameUiDetector:
 
         for kind, point in profile.get("markers", {}).items():
             emit(kind, point)
+        if profile["name"] == "result":
+            claim = _result_claim_point(image, dx, dy)
+            if claim is not None:
+                self._verified_controls.add("hatch_claim_all_button")
+                emit("hatch_claim_all_button", claim)
         for control in profile.get("controls", []):
             # A ready ticket bar moves up when permanent egg speed is maxed.
             # Its ticket art distinguishes it from the orange purchase bar

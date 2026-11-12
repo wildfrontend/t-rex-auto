@@ -70,7 +70,7 @@
           <span data-stage="hatch" data-i18n="孵蛋">孵蛋</span>
           <span data-stage="nest_attack" data-i18n="攻擊">攻擊</span>
           <span data-stage="nest_hp">HP</span>
-          <span data-stage="nest_top" data-i18n="頂尖">頂尖</span>
+          <span data-stage="nest_top" data-i18n="最佳屬性">最佳屬性</span>
           <span data-stage="nest_mass" data-i18n="量產">量產</span>
           <span data-stage="collect" data-i18n="收蛋">收蛋</span>
           <span data-stage="cave" data-i18n="洞穴">洞穴</span>
@@ -152,9 +152,7 @@
           <p class="section-label">SAFE CONTROLS</p>
           <h3 data-i18n="控制指令">控制指令</h3>
           <div class="control-group">
-            <button class="primary" data-action="start-hatch-hunt" data-mode="hatch-hunt" data-i18n="啟動孵蛋＋狩獵">啟動孵蛋＋狩獵</button>
-            <button data-action="start-custom-workflow" data-mode="custom-workflow" data-i18n="啟動自訂循環">啟動自訂循環</button>
-            <button data-action="start-hunt" data-mode="hunt" data-i18n="啟動純狩獵">啟動純狩獵</button>
+            <button class="primary" data-action="start-custom-workflow" data-mode="custom-workflow" data-i18n="啟動自訂循環">啟動自訂循環</button>
           </div>
           <form id="settingsForm" class="settings-form" novalidate>
           <div class="settings-form-head">
@@ -173,7 +171,7 @@
             <div class="workflow-stage-options" aria-label="自訂流程階段" data-i18n-aria-label="自訂流程階段">
               <label><input type="checkbox" data-custom-stage="attack"><span data-i18n="攻擊親代">攻擊親代</span></label>
               <label><input type="checkbox" data-custom-stage="hp"><span data-i18n="HP 親代">HP 親代</span></label>
-              <label><input type="checkbox" data-custom-stage="top"><span data-i18n="頂尖配置">頂尖配置</span></label>
+              <label><input type="checkbox" data-custom-stage="top"><span data-i18n="最佳屬性配置">最佳屬性配置</span></label>
               <label><input type="checkbox" data-custom-stage="mass"><span data-i18n="量產配置">量產配置</span></label>
               <label><input type="checkbox" data-custom-stage="collect"><span data-i18n="收集巢蛋">收集巢蛋</span></label>
               <label><input type="checkbox" data-custom-stage="cave"><span data-i18n="洞穴淘汰">洞穴淘汰</span></label>
@@ -264,7 +262,7 @@
               <input data-tag-role="hp" type="text" maxlength="20" autocomplete="off" spellcheck="false">
             </label>
             <label>
-              <span data-i18n="頂尖">頂尖</span>
+              <span data-i18n="最佳屬性">最佳屬性</span>
               <input data-tag-role="top" type="text" maxlength="20" autocomplete="off" spellcheck="false">
             </label>
             <label>
@@ -294,14 +292,6 @@
             </label>
             <button id="stopTimerSet" type="button" data-i18n="開始計時">開始計時</button>
             <button class="danger" data-action="cancel-stop-timer" data-confirm="確定取消停止計時器？" data-i18n-data-confirm="確定取消停止計時器？" data-i18n="取消計時">取消計時</button>
-          </div>
-          <p class="control-label" data-i18n="只執行一個階段">只執行一個階段</p>
-          <div class="control-grid stage-controls">
-            <button data-action="start-stage-hatch" data-confirm="只執行一輪孵蛋並返回主畫面？" data-i18n-data-confirm="只執行一輪孵蛋並返回主畫面？" data-i18n="孵蛋一輪">孵蛋一輪</button>
-            <button data-action="start-stage-attack" data-confirm="檢查攻擊親代，主屬性同分時選副屬性較低者？" data-i18n-data-confirm="檢查攻擊親代，主屬性同分時選副屬性較低者？" data-i18n="攻擊親代">攻擊親代</button>
-            <button data-action="start-stage-hp" data-confirm="檢查 HP 親代，主屬性同分時選副屬性較低者？" data-i18n-data-confirm="檢查 HP 親代，主屬性同分時選副屬性較低者？" data-i18n="HP 親代">HP 親代</button>
-            <button data-action="start-stage-collect" data-confirm="只切回所有並收集全部巢蛋？" data-i18n-data-confirm="只切回所有並收集全部巢蛋？" data-i18n="收集巢蛋">收集巢蛋</button>
-            <button data-action="start-stage-cave" data-confirm="只檢查洞穴容量，達到 330 才淘汰？" data-i18n-data-confirm="只檢查洞穴容量，達到 330 才淘汰？" data-i18n="洞穴檢查">洞穴檢查</button>
           </div>
           <div class="control-grid">
             <button data-action="restart-bot" data-confirm="確定重新啟動 Bot？" data-i18n-data-confirm="確定重新啟動 Bot？" data-i18n="重啟 Bot">重啟 Bot</button>

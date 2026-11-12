@@ -341,6 +341,79 @@ def test_manual_boost_countdown_aligns_schedule_without_spending_stock(tmp_path)
     assert inventory.snapshot().used_total == 0
 
 
+@pytest.mark.parametrize("width", [450, 900])
+@pytest.mark.parametrize("translated_layout", [False, True])
+def test_result_claim_uses_panel_art_and_button_row(width, translated_layout) -> None:
+    image = cv2.imread(str(ROOT / "tests/fixtures/hatch/hatch-all-result.jpg"))
+    if translated_layout:
+        # Exercise localization reflow without inventing Japanese text: erase
+        # captions, move the count icon independently, and widen Claim All.
+        icon = image[307:357, 347:393].copy()
+        image[285:368, 180:710] = 255
+        image[317:367, 285:331] = icon
+        image[1200:1300, 160:738] = 255
+        for a, b, color in (
+            ((170, 1210), (315, 1290), (200, 170, 90)),
+            ((345, 1210), (490, 1290), (100, 110, 235)),
+            ((520, 1210), (730, 1290), (70, 190, 255)),
+        ):
+            cv2.rectangle(image, a, b, color, -1)
+    source = Frame(cv2.resize(image, (width, round(width * 1600 / 900))))
+    detector = CompositeDetector(GameUiDetector(), reference_size=(900, 1600))
+    found = detector.detect_types(source, {"hatch_result_title", "hatch_claim_all_button"})
+    assert {item.type for item in found} == {"hatch_result_title", "hatch_claim_all_button"}
+    claim = next(item for item in found if item.type == "hatch_claim_all_button")
+    expected_x = 625 if translated_layout else 647
+    assert abs(claim.x - expected_x * width / 900) <= 1
+    assert abs(claim.y - 1250 * width / 900) <= 1
+
+
+@pytest.mark.parametrize("width", [450, 900])
+def test_real_japanese_result_claims_nine_with_expel_disabled(width) -> None:
+    from dino_bot.hatch import CLAIM_ALL_BUTTON, HatchPlanner
+
+    image = cv2.imread(str(FIXTURES / "ja-hatch-result-disabled-expel.png"))
+    source = Frame(cv2.resize(image, (width, round(width * 1600 / 900))))
+    detector = CompositeDetector(
+        OpenCvDetector(ROOT / "assets/hatch/manifest.json"),
+        GameUiDetector(), reference_size=(900, 1600),
+    )
+    found = detector.detect_types(source, {"hatch_result_title", CLAIM_ALL_BUTTON})
+    planner = HatchPlanner(
+        egg_pile_point=(450, 1330), reader=DigitReader(ROOT / "assets/hatch/digits")
+    )
+    target = planner.choose(source, found)
+    assert target is not None and target.type == CLAIM_ALL_BUTTON
+    assert abs(target.x - 647 * width / 900) <= 1
+    assert abs(target.y - 1250 * width / 900) <= 1
+    planner.on_action_success(CLAIM_ALL_BUTTON)
+    assert planner.hatched == 9
+
+
+@pytest.mark.parametrize("invalid", ["disabled", "missing_select", "dimmed", "wrong_page"])
+def test_result_claim_requires_an_unobscured_proven_panel_and_complete_row(invalid) -> None:
+    image = cv2.imread(str(ROOT / "tests/fixtures/hatch/hatch-all-result.jpg"))
+    if invalid == "disabled":
+        image[1200:1300, 555:738] = 150
+    elif invalid == "missing_select":
+        image[1200:1300, 160:342] = 255
+    elif invalid == "dimmed":
+        image = (image * 0.3).astype(np.uint8)
+    else:
+        image[175:235, 120:180] = 255
+    assert "hatch_claim_all_button" not in types(GameUiDetector(), Frame(image))
+
+
+@pytest.mark.parametrize("dimmed", [False, True])
+def test_japanese_disabled_expel_does_not_bypass_claim_state(dimmed) -> None:
+    image = cv2.imread(str(FIXTURES / "ja-hatch-result-disabled-expel.png"))
+    if dimmed:
+        image = (image * 0.3).astype(np.uint8)
+    else:
+        image[1200:1300, 555:738] = 150
+    assert "hatch_claim_all_button" not in types(GameUiDetector(), Frame(image))
+
+
 def test_existing_template_pipeline_and_ui_detector_work_together() -> None:
     detector = CompositeDetector(
         OpenCvDetector(ROOT / "assets/hatch/manifest.json"),

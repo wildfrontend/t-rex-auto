@@ -464,13 +464,6 @@
     "source": "tests/fixtures/hatch/hatch-all-result.jpg",
     "anchors": [
       {
-        "file": "result-0.png",
-        "point": [
-          347,
-          307
-        ]
-      },
-      {
         "file": "result-1.png",
         "point": [
           124,
@@ -478,10 +471,23 @@
         ]
       },
       {
-        "file": "result-2.png",
+        "file": "result-0.png",
         "point": [
-          558,
-          1204
+          347,
+          307
+        ],
+        "search": [
+          160,
+          40
+        ],
+        "independent": true,
+        "max_error": 30
+      },
+      {
+        "file": "result-frame-bottom.png",
+        "point": [
+          740,
+          1300
         ]
       }
     ],
@@ -491,33 +497,7 @@
         230
       ]
     },
-    "controls": [
-      {
-        "type": "hatch_claim_all_button",
-        "point": [
-          646,
-          1250
-        ],
-        "sample": [
-          715,
-          1230,
-          725,
-          1270
-        ],
-        "hsv": [
-          [
-            12,
-            90,
-            170
-          ],
-          [
-            40,
-            255,
-            255
-          ]
-        ]
-      }
-    ],
+    "controls": [],
     "dropdowns": []
   },
   {

@@ -64,7 +64,7 @@ HATCH_STAGE_LABELS = {
 CUSTOM_WORKFLOW_STAGE_LABELS = {
     "attack": "攻擊親代",
     "hp": "HP 親代",
-    "top": "頂尖配置",
+    "top": "最佳屬性配置",
     "mass": "量產配置",
     "collect": "收集巢蛋",
     "cave": "洞穴淘汰",
@@ -367,7 +367,7 @@ def _workflow_status(logs_dir: Path, mode: str | None) -> dict[str, Any]:
             stage, label = {
                 "attack": ("nest_attack", "篩選攻擊親代"),
                 "hp": ("nest_hp", "篩選 HP 親代"),
-                "top": ("nest_top", "頂尖自動放置"),
+                "top": ("nest_top", "最佳屬性自動放置"),
                 "mass": ("nest_mass", "量產自動放置"),
             }.get(stage_name, ("nest_attack", "篩選攻擊親代"))
         elif "Hatch full | screening complete" in message:
@@ -383,7 +383,7 @@ def _workflow_status(logs_dir: Path, mode: str | None) -> dict[str, Any]:
         elif "Hatch HP特化 |" in message:
             stage, label = "nest_hp", "篩選 HP 親代"
         elif "Hatch auto-place | tag=頂尖" in message:
-            stage, label = "nest_top", "頂尖自動放置"
+            stage, label = "nest_top", "最佳屬性自動放置"
         elif "Hatch auto-place | tag=量產" in message:
             stage, label = "nest_mass", "量產自動放置"
         elif (
@@ -1953,7 +1953,10 @@ class DashboardController:
                 json.dumps(config, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
-            instance = BotInstance(instance_id, name, config_path, int(status_port))
+            instance = BotInstance(
+                instance_id, name, config_path, int(status_port),
+                frozenset({"custom-workflow"}),
+            )
             self._instances.append(instance)
             self._save_instances()
         except Exception:
@@ -2169,18 +2172,9 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         action = parsed.path.removeprefix("/api/control/")
         instance_id = parse_qs(parsed.query).get("instance", [None])[0]
         try:
-            if action == "start-hunt":
-                result = self.server.controller.start("hunt", instance_id=instance_id)
-            elif action == "start-hatch-hunt":
-                result = self.server.controller.start("hatch-hunt", instance_id=instance_id)
-            elif action == "start-custom-workflow":
+            if action == "start-custom-workflow":
                 result = self.server.controller.start(
                     "custom-workflow", instance_id=instance_id
-                )
-            elif action.startswith("start-stage-"):
-                stage = action.removeprefix("start-stage-")
-                result = self.server.controller.start(
-                    "hatch-stage", stage=stage, instance_id=instance_id
                 )
             elif action == "stop":
                 result = self.server.controller.stop(instance_id)
@@ -2346,7 +2340,7 @@ class DashboardServer:
         port = self._server.server_address[1] if self._server else self.port
         return f"http://127.0.0.1:{port}"
 
-    AUTO_RESUME_MODE = "hatch-hunt"
+    AUTO_RESUME_MODE = "custom-workflow"
     AUTO_RESUME_IDLE_SECONDS = 10.0
 
     def _refresh_instance_stores(self) -> None:
@@ -2454,7 +2448,7 @@ class DashboardServer:
         """Queue the continuous mode after a standalone stage finishes on its own.
 
         A stage that exits by itself leaves nothing running; if the user takes
-        no action within the grace window, resume hatch-hunt. An explicit
+        no action within the grace window, resume the custom workflow. An explicit
         dashboard stop suppresses the resume - stopping means stopping.
         """
 

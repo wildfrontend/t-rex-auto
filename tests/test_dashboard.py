@@ -43,6 +43,33 @@ def test_dashboard_prefers_live_workflow_over_truncated_logs(tmp_path, monkeypat
     assert controller._discover_instance(instance)["workflow"] == live
 
 
+def test_dashboard_only_exposes_custom_workflow_start(tmp_path, monkeypatch) -> None:
+    server = DashboardServer(tmp_path, tmp_path / "logs", tmp_path / "stats.sqlite3", port=0)
+    starts = []
+
+    def start(mode, *, instance_id=None):
+        starts.append((mode, instance_id))
+        return {"accepted": True}
+
+    monkeypatch.setattr(server.controller, "start", start)
+    with server:
+        for action in ("start-hunt", "start-hatch-hunt", "start-stage-hatch"):
+            request = Request(
+                f"{server.url}/api/control/{action}?instance=main", data=b"{}",
+                headers={"X-Dino-Dashboard": "1"}, method="POST",
+            )
+            with pytest.raises(HTTPError) as error:
+                urlopen(request, timeout=2)  # noqa: S310
+            assert error.value.code == 404
+        request = Request(
+            f"{server.url}/api/control/start-custom-workflow?instance=main", data=b"{}",
+            headers={"X-Dino-Dashboard": "1"}, method="POST",
+        )
+        with urlopen(request, timeout=2) as response:  # noqa: S310
+            assert json.load(response)["accepted"]
+    assert starts == [("custom-workflow", "main")]
+
+
 def test_dashboard_waits_for_confirmed_game_stop(tmp_path, monkeypatch):
     controller = DashboardController(tmp_path, tmp_path / "app" / "logs")
     snapshots = iter(

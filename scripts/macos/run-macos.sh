@@ -42,6 +42,7 @@ exec /usr/bin/caffeinate -i \
   "${app_root}/main.py" \
   --config "${s9_config}" \
   run \
+  --feature custom-workflow \
   --mode runtime \
   --speed "${speed}" \
   --status-port "${status_port}" \
