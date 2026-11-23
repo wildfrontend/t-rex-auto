@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from .models import Detection, ExclusionZone, Frame, Target, VerificationResult
-from .targeting import detection_target
+from .targeting import best_detection, detection_target
+from .ui_layout import HUNT_DESTINATION_CLOSE, HUNT_DESTINATION_ENTER
 
 
 class TargetPlanner:
@@ -1074,6 +1075,8 @@ class HuntPlanner(TargetPlanner):
                 self.completion_type,
                 self.map_exit_type,
                 self.forest_recenter_type,
+                HUNT_DESTINATION_CLOSE,
+                HUNT_DESTINATION_ENTER,
                 self.center_anchor_type,
                 *self.recovery_button_types,
                 *self.interrupt_button_types,
@@ -1145,6 +1148,8 @@ class HuntPlanner(TargetPlanner):
             self.no_available_type,
             self.target_too_strong_type,
             self.capacity_full_type,
+            HUNT_DESTINATION_CLOSE,
+            HUNT_DESTINATION_ENTER,
             # The nest auto-arrange prompt is exactly the case this paragraph
             # warns about: unseen, it cost 14 minutes of refused hunts.
             self.autoplace_cancel_type,
@@ -1407,7 +1412,7 @@ class HuntPlanner(TargetPlanner):
             fallback = Detection(
                 type=self.map_exit_type,
                 x=round(frame.width * 841 / 900),
-                y=round(frame.height * 1295 / 1600),
+                y=round(frame.height * 1310 / 1600),
                 confidence=0.7,
                 metadata={"detector": "map_landmark_fallback"},
             )
@@ -1585,6 +1590,22 @@ class HuntPlanner(TargetPlanner):
         ):
             self._stage = "action_cooldown"
             return None
+
+        if any(
+            item.type in {HUNT_DESTINATION_CLOSE, HUNT_DESTINATION_ENTER}
+            for item in detections
+        ):
+            self._stage = "recenter"
+            enter = best_detection(
+                self.filter_suppressed(
+                    [item for item in detections if item.type == HUNT_DESTINATION_ENTER]
+                )
+            )
+            if enter is None:
+                return None
+            self._recenter_stage = 2
+            self._recenter_dinosaur_frames = 0
+            return detection_target(enter)
 
         visible_anchors = [
             item for item in detections if item.type == self.center_anchor_type

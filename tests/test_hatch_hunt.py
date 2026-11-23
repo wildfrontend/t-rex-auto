@@ -1360,9 +1360,7 @@ def test_a_blocked_hatch_side_makes_no_boost_trip() -> None:
     assert started == []
 
 
-def test_handoff_resumes_hatch_on_hud_button_without_centring() -> None:
-    # S16 2026-10-07 15:16: the handoff kept recentring the map and fused
-    # hatching off. The fixed home 全部孵化 button needs no centred map.
+def test_handoff_waits_for_the_incubator_pile_to_be_centred() -> None:
     import cv2
 
     fixtures = Path(__file__).resolve().parent / "fixtures" / "hatch"
@@ -1374,15 +1372,22 @@ def test_handoff_resumes_hatch_on_hud_button_without_centring() -> None:
     combined, hatch_planner, hunt_planner = planner()
     assert combined.choose(frame(), []) is None
     hatch_planner.cooldown_ms = 0
-    hatch_planner.next_target = target(hatch.HOME_HATCH_ALL_BUTTON, 450, 1418)
+    hatch_planner.next_target = target(hatch.EGG_PILE, 450, 1330)
     seen = [
         detection(hatch.HOME_ANCHOR, 59, 561),
         detection(hatch.HOME_HATCH_ALL_BUTTON, 450, 1418),
     ]
 
     assert combined.choose(home, seen) is None
+    assert combined.choose(home, seen) is None
+    assert hunt_planner.reset_count == 0
+
+    image[1100:1500] = cv2.imread(
+        str(fixtures / "s16-home-hatch-all-22-y1100.jpg")
+    )
+    assert combined.choose(home, seen) is None
     chosen = combined.choose(home, seen)
-    assert chosen is not None and chosen.type == hatch.HOME_HATCH_ALL_BUTTON
+    assert chosen is not None and chosen.type == hatch.EGG_PILE
     assert hunt_planner.reset_count == 1
 
 

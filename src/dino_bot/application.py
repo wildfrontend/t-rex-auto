@@ -51,7 +51,7 @@ from .stalls import (
 )
 from .tag_labels import TagLabelOcrDetector, custom_tag_names, ocr_available
 from .timer_hatch import TimerHatchPlanner
-from .ui_layout import GameUiDetector
+from .ui_layout import GameUiDetector, HUNT_DESTINATION_CLOSE, HUNT_DESTINATION_ENTER
 from .verification import TargetChangedVerifier
 
 
@@ -170,7 +170,7 @@ def _create_hunt_engine(config: AppConfig, *, verbose: bool = False) -> BotEngin
         pixel_change_threshold=config.verify.pixel_change_threshold,
         failure_types=config.verify.failure_types,
         failure_transitions=config.verify.failure_transitions,
-        success_transitions=config.verify.success_transitions,
+        success_transitions=_hunt_destination_transitions(config.verify.success_transitions),
         black_mean_threshold=config.recovery.black_mean_threshold,
         success_requires_target_absence=(
             config.verify.success_requires_target_absence
@@ -246,7 +246,10 @@ def _create_hunt_engine(config: AppConfig, *, verbose: bool = False) -> BotEngin
         observer=observer,
         logger=logger,
         click_delay_ms=config.click_delay,
-        post_action_delays_ms=config.post_action_delays,
+        post_action_delays_ms={
+            HUNT_DESTINATION_ENTER: config.post_action_delays.get("forest_recenter_button", 4000),
+            **config.post_action_delays,
+        },
         target_action_kinds={
             target_type: ActionKind(action)
             for target_type, action in config.target_actions.items()
@@ -274,6 +277,22 @@ def _create_hunt_engine(config: AppConfig, *, verbose: bool = False) -> BotEngin
         ),
     )
     return BotEngine(context)
+
+
+def _hunt_destination_transitions(
+    transitions: dict[str, tuple[str, ...]],
+) -> dict[str, tuple[str, ...]]:
+    forest = "forest_recenter_button"
+    hunt_map = ("map_exit_nest_button", "map_center_egg")
+    return {
+        HUNT_DESTINATION_ENTER: hunt_map,
+        HUNT_DESTINATION_CLOSE: (forest, hatch_feature.HOME_ANCHOR),
+        **transitions,
+        forest: (
+            *transitions.get(forest, (*hunt_map, "mailbox_button", "dinosaur")),
+            HUNT_DESTINATION_CLOSE,
+        ),
+    }
 
 
 def _build_hunt_planner(config: AppConfig) -> HuntPlanner:
@@ -670,7 +689,7 @@ def _create_hatch_engine(
         pixel_change_threshold=config.verify.pixel_change_threshold,
         failure_types=(config.verify.failure_types if hunt_during_cooldown else ()),
         failure_transitions=config.verify.failure_transitions,
-        success_transitions=success_transitions,
+        success_transitions=_hunt_destination_transitions(success_transitions),
         success_frame_predicates=(
             {
                 hatch_feature.CLAIM_BUTTON: (
@@ -766,6 +785,9 @@ def _create_hatch_engine(
     )
     post_action_delays = dict(defaults.DEFAULT_POST_ACTION_DELAYS_MS)
     post_action_delays.update(config.post_action_delays)
+    post_action_delays.setdefault(
+        HUNT_DESTINATION_ENTER, post_action_delays.get("forest_recenter_button", 4000)
+    )
     target_actions = dict(defaults.DEFAULT_TARGET_ACTIONS)
     target_actions.update(config.target_actions)
     context = BotContext(
