@@ -475,14 +475,14 @@ def test_v3_ready_incubator_taps_hatch_all_instead_of_single_egg() -> None:
     assert (target.x, target.y) == (645, 255)
 
 
-def test_v3_batch_larger_than_headroom_waits() -> None:
+def test_v3_batch_larger_than_headroom_falls_back_to_single_egg() -> None:
     planner, _ = make_planner(reader=DigitReader(GLYPHS))
     planner.hatch_all_headroom = 8  # nine eggs in the incubator
     image = _fixture("incubator-v3-ready.jpg")
 
     target = planner.choose(Frame(image), _manifest_detections(image))
 
-    assert target is not None and target.type == hatch.CLOSE_BUTTON
+    assert target is not None and target.type == hatch.HATCH_LABEL
     planner.hatch_all_headroom = 9
     target = planner.choose(Frame(image), _manifest_detections(image))
     assert target is not None and target.type == hatch.HATCH_ALL_BUTTON
@@ -492,8 +492,7 @@ def test_v3_empty_incubator_closes() -> None:
     planner, _ = make_planner(reader=DigitReader(GLYPHS))
     image = _fixture("incubator-v3-empty.jpg")
 
-    detections = _manifest_detections(image) + [detection(hatch.HATCH_LABEL, 270, 436)]
-    target = planner.choose(Frame(image), detections)
+    target = planner.choose(Frame(image), _manifest_detections(image))
 
     assert target is not None and target.type == hatch.CLOSE_BUTTON
 
@@ -545,13 +544,26 @@ def _home_with_hud(name: str) -> np.ndarray:
     return image
 
 
-def test_home_hud_hatch_all_still_opens_the_incubator_through_the_pile() -> None:
+def test_home_hud_hatch_all_is_tapped_instead_of_the_pile() -> None:
+    # S16 2026-10-07: the fixed HUD button opens the incubator straight into
+    # the 孵化結果 panel (22 eggs), with no map centring or pile lookup.
     image = _home_with_hud("s16-home-hatch-all-22-y1100.jpg")
     detections = _manifest_detections(image) + [detection(hatch.HOME_ANCHOR)]
     planner, _ = make_planner(reader=DigitReader(GLYPHS))
 
-    assert any(item.type == hatch.HOME_HATCH_ALL_BUTTON for item in detections)
+    assert hatch.read_home_hatch_all_count(image, DigitReader(GLYPHS)) == 22
+    target = planner.choose(Frame(image), detections)
+
+    assert target is not None and target.type == hatch.HOME_HATCH_ALL_BUTTON
+    assert abs(target.x - 450) <= 10 and 1400 <= target.y <= 1435
+
+
+def test_home_hud_batch_over_headroom_opens_the_incubator_instead() -> None:
+    image = _home_with_hud("s16-home-hatch-all-22-y1100.jpg")
+    detections = _manifest_detections(image) + [detection(hatch.HOME_ANCHOR)]
+    planner, _ = make_planner(reader=DigitReader(GLYPHS))
+    planner.hatch_all_headroom = 21
+
     target = planner.choose(Frame(image), detections)
 
     assert target is not None and target.type == hatch.EGG_PILE
-    assert target.y < 1360

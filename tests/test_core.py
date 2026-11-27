@@ -1457,7 +1457,7 @@ def test_hunt_planner_uses_safe_map_exit_fallback_when_nest_template_is_missing(
 
     assert target is not None
     assert target.type == "map_exit_nest_button"
-    assert (target.x, target.y) == (841, 1310)
+    assert (target.x, target.y) == (841, 1295)
     assert target.detection.metadata["detector"] == "map_landmark_fallback"
 
 

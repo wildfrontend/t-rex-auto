@@ -17,11 +17,6 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "ERROR: This launcher is for macOS."
   exit 1
 fi
-if [[ ! -x "${python_executable}" ]]; then
-  echo "ERROR: macOS runtime is not installed."
-  echo "Run ${script_dir}/install-macos-runtime.sh first."
-  exit 1
-fi
 if [[ "${speed}" != "fast" && "${speed}" != "safe" ]]; then
   echo "ERROR: Speed must be fast or safe."
   exit 2
@@ -30,6 +25,11 @@ if [[ ! "${status_port}" =~ ^[0-9]+$ ]] ||
   ((status_port < 1 || status_port > 65535)); then
   echo "ERROR: Status port must be between 1 and 65535."
   exit 2
+fi
+
+if ! "${script_dir}/install-macos-runtime.sh" --check >/dev/null 2>&1; then
+  echo "macOS 執行環境尚未完成安裝或缺少套件，正在安裝／修復……"
+  "${script_dir}/install-macos-runtime.sh"
 fi
 
 echo "Bot speed profile: ${speed}"

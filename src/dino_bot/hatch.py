@@ -1,4 +1,10 @@
-"""Plan the hatch cycle from the home pile to the incubator and claim the results."""
+"""Auto Hatch feature: planner and defaults for the egg incubator loop.
+
+Phase A of docs/auto-hatch-plan.md: home page -> egg pile (fixed coordinate)
+-> incubator grid -> per-egg detail loop (hatch -> claim) -> close -> wait.
+Phases B (nest management) and C (culling) will reuse the same target-type
+vocabulary once their assets and digit reading exist.
+"""
 
 from __future__ import annotations
 
@@ -33,7 +39,10 @@ SCROLL = "hatch_scroll"
 HATCH_ALL_BUTTON = "hatch_all_button"
 RESULT_TITLE = "hatch_result_title"
 CLAIM_ALL_BUTTON = "hatch_claim_all_button"
-# Legacy home HUD detection. Hatching starts from the incubator header.
+# The fixed bottom-centre home HUD button (全部孵化 + ready-egg count). It
+# opens the incubator straight into the same 孵化結果 panel, so hatching no
+# longer depends on centring the map and finding the pile. Matched by its
+# 全部孵化 text, so the green 自動放置 control can never be mistaken for it.
 HOME_HATCH_ALL_BUTTON = "hatch_home_hatch_all_button"
 
 DEFAULT_TARGET_ACTIONS: dict[str, str] = {
@@ -46,6 +55,7 @@ DEFAULT_TARGET_ACTIONS: dict[str, str] = {
     SCROLL: "swipe",
     HATCH_ALL_BUTTON: "tap",
     CLAIM_ALL_BUTTON: "tap",
+    HOME_HATCH_ALL_BUTTON: "tap",
 }
 
 # Post-action delays double as verification timeouts. The hatch button plays a
@@ -61,6 +71,7 @@ DEFAULT_POST_ACTION_DELAYS_MS: dict[str, int] = {
     # The cracking-egg animation takes about 1.5s before the result panel.
     HATCH_ALL_BUTTON: 8000,
     CLAIM_ALL_BUTTON: 4000,
+    HOME_HATCH_ALL_BUTTON: 8000,
 }
 
 # What must be visible after each tap for it to count as done. Claiming may
@@ -72,6 +83,7 @@ DEFAULT_SUCCESS_TRANSITIONS: dict[str, tuple[str, ...]] = {
     CLAIM_BUTTON: (HATCH_BUTTON, INCUBATOR_TITLE, HATCH_LABEL, CLAIM_BUTTON),
     CLOSE_BUTTON: (HOME_ANCHOR,),
     HATCH_ALL_BUTTON: (CLAIM_ALL_BUTTON, RESULT_TITLE),
+    HOME_HATCH_ALL_BUTTON: (CLAIM_ALL_BUTTON, RESULT_TITLE),
     CLAIM_ALL_BUTTON: (INCUBATOR_TITLE,),
 }
 
@@ -202,6 +214,57 @@ def read_incubator_egg_count(
         return None
     count, total = int(eggs), int(slots)
     return count if 0 <= count <= total else None
+
+
+# White ready-egg count on the HUD button's dark-blue badge (S16: "22"),
+# relative to the matched 全部孵化 text: the button moves right when the green
+# 自動放置 button is shown beside it.
+HOME_HATCH_ALL_COUNT_OFFSET = (-10.0, -50.0, 50.0, -18.0)
+HOME_HATCH_ALL_TEXT_CENTER = (450.0, 1418.0)
+
+
+def read_home_hatch_all_count(
+    image: Image,
+    reader: DigitReader,
+    *,
+    reference_width: float = 900.0,
+    text_center: tuple[float, float] | None = None,
+) -> int | None:
+    """Read the ready-egg count on the home 全部孵化 button, or ``None``.
+
+    ``text_center`` is the matched 全部孵化 text in frame pixels; it defaults
+    to the button's centred position.
+    """
+
+    if image.ndim < 3 or image.shape[1] <= 0 or reference_width <= 0:
+        return None
+    scale = image.shape[1] / reference_width
+    cx, cy = (
+        text_center
+        if text_center is not None
+        else (
+            HOME_HATCH_ALL_TEXT_CENTER[0] * scale,
+            HOME_HATCH_ALL_TEXT_CENTER[1] * scale,
+        )
+    )
+    dx0, dy0, dx1, dy1 = HOME_HATCH_ALL_COUNT_OFFSET
+    x0, y0, x1, y1 = (
+        round(cx + dx0 * scale),
+        round(cy + dy0 * scale),
+        round(cx + dx1 * scale),
+        round(cy + dy1 * scale),
+    )
+    crop = image[y0:y1, x0:x1]
+    if crop.size == 0:
+        return None
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    # The reader expects dark glyphs on a light ground.
+    glyphs = np.where(gray > 200, 0, 255).astype(np.uint8)
+    text = reader.read(cv2.cvtColor(glyphs, cv2.COLOR_GRAY2BGR)).replace("?", "")
+    if not text.isdigit() or len(text) > 3:
+        return None
+    count = int(text)
+    return count if count > 0 else None
 
 
 def read_hatch_result_count(
@@ -624,13 +687,15 @@ class HatchPlanner:
         # when the panel's count cannot be read.
         self._pending_batch: int | None = None
         self._ready_labels_seen = 0
-        # The incubator egg count bounds how many dinosaurs Hatch All can
-        # produce. A result count above it is a misread.
+        # Most dinosaurs the 全部孵化 just pressed can produce: the incubator's
+        # egg count, or the home button's ready count. A panel read above it
+        # is a misread (S9 2026-10-12 read 316 for a batch of ~10).
         self._batch_bound: int | None = None
         # Dinosaurs the caller still allows before its population stop line;
-        # ``None`` means unlimited. The entire batch must fit before hatching.
+        # ``None`` means unlimited. A batch that might exceed it falls back to
+        # the single-egg path, which re-checks the line after every claim.
         self.hatch_all_headroom: int | None = None
-        self._headroom_wait_logged = False
+        self._headroom_fallback_logged = False
 
     def _record_best_stats(self, verdict: HatchVerdict | None) -> None:
         """Log the breeding line's best HP and attack when either improves.
@@ -815,23 +880,18 @@ class HatchPlanner:
             self._record_best_stats(verdict)
             self._stage = "claim"
             return detection_target(claim)
-        in_incubator = INCUBATOR_TITLE in by_type
-        batch_ready = in_incubator and hatch_all_ready(
-            frame.image, reference_width=self.reference_width
-        )
-        header_layout = batch_ready or (
-            in_incubator and uses_header_layout(
-                frame.image, reference_width=self.reference_width
-            )
-        )
         hatch_button = best_detection(by_type.get(HATCH_BUTTON))
-        if hatch_button is not None and not header_layout:
+        if hatch_button is not None:
             self._stage = "detail"
             return detection_target(hatch_button)
-        if in_incubator:
+        if INCUBATOR_TITLE in by_type:
             labels = by_type.get(HATCH_LABEL)
-            if batch_ready:
-                eggs = (
+            if hatch_all_ready(
+                frame.image, reference_width=self.reference_width
+            ) and self._batch_fits(frame):
+                self._stage = "hatch_all"
+                self._ready_labels_seen = len(labels or ())
+                self._batch_bound = (
                     None
                     if self.reader is None
                     else read_incubator_egg_count(
@@ -839,22 +899,21 @@ class HatchPlanner:
                         self.reader,
                         reference_width=self.reference_width,
                     )
+                ) or None
+                return synthetic_target(
+                    HATCH_ALL_BUTTON,
+                    *hatch_all_point(frame, reference_width=self.reference_width),
                 )
-                if self._batch_fits(eggs):
-                    self._stage = "hatch_all"
-                    self._ready_labels_seen = len(labels or ())
-                    self._batch_bound = eggs or None
-                    return synthetic_target(
-                        HATCH_ALL_BUTTON,
-                        *hatch_all_point(frame, reference_width=self.reference_width),
-                    )
-            if not header_layout and labels:
+            if labels:
                 self._stage = "grid"
                 # Template hits in one visual row can differ by a few pixels
                 # vertically. Lock onto the top row first, then choose its
                 # leftmost egg so processing is deterministic row-major.
                 return detection_target(self._top_left(labels, frame))
-            if not header_layout and self._scrolls_done < self.max_scrolls:
+            # On v3 a gray 全部孵化 already proves no egg anywhere is ready.
+            if self._scrolls_done < self.max_scrolls and not uses_header_layout(
+                frame.image, reference_width=self.reference_width
+            ):
                 self._stage = "scroll"
                 return self._scroll_target(frame)
             close = best_detection(by_type.get(CLOSE_BUTTON))
@@ -873,6 +932,23 @@ class HatchPlanner:
             )
         ):
             self._stage = "home"
+            home_hatch_all = best_detection(by_type.get(HOME_HATCH_ALL_BUTTON))
+            if home_hatch_all is not None:
+                ready = (
+                    None
+                    if self.reader is None
+                    else read_home_hatch_all_count(
+                        frame.image,
+                        self.reader,
+                        reference_width=self.reference_width,
+                        text_center=(home_hatch_all.x, home_hatch_all.y),
+                    )
+                )
+                if self._ready_fits(ready):
+                    self._stage = "home_hatch_all"
+                    self._ready_labels_seen = ready or 0
+                    self._batch_bound = ready or None
+                    return detection_target(home_hatch_all)
             return self._egg_pile_target(frame)
         self._stage = "unknown_screen"
         return None
@@ -897,15 +973,44 @@ class HatchPlanner:
         top_row = [item for item in items if item.y <= top_y + row_tolerance]
         return min(top_row, key=lambda item: item.x)
 
-    def _batch_fits(self, eggs: int | None) -> bool:
+    def _ready_fits(self, ready: int | None) -> bool:
         headroom = self.hatch_all_headroom
-        if headroom is None or (eggs is not None and eggs <= headroom):
-            self._headroom_wait_logged = False
+        if headroom is None:
             return True
-        if not self._headroom_wait_logged:
-            self._headroom_wait_logged = True
+        if ready is not None and ready <= headroom:
+            self._headroom_fallback_logged = False
+            return True
+        if not self._headroom_fallback_logged:
+            self._headroom_fallback_logged = True
             self.logger.info(
-                "Hatch | waiting for batch capacity | incubator eggs=%s | headroom=%d",
+                "Hatch | home 全部孵化 skipped | ready=%s exceeds headroom=%d"
+                " | opening the incubator instead",
+                "?" if ready is None else ready,
+                headroom,
+            )
+        return False
+
+    def _batch_fits(self, frame: Frame) -> bool:
+        headroom = self.hatch_all_headroom
+        if headroom is None:
+            return True
+        eggs = (
+            None
+            if self.reader is None
+            else read_incubator_egg_count(
+                frame.image,
+                self.reader,
+                reference_width=self.reference_width,
+            )
+        )
+        if eggs is not None and eggs <= headroom:
+            self._headroom_fallback_logged = False
+            return True
+        if not self._headroom_fallback_logged:
+            self._headroom_fallback_logged = True
+            self.logger.info(
+                "Hatch | 全部孵化 skipped | eggs=%s exceeds headroom=%d"
+                " | hatching one egg at a time",
                 "?" if eggs is None else eggs,
                 headroom,
             )

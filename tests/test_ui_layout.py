@@ -200,7 +200,88 @@ def test_hunt_destination_continues_into_the_collect_map(width: int) -> None:
     hunt_map = Frame(cv2.imread(str(FIXTURES / "en-hunt-map.jpg")))
     entered = detector.detect_types(hunt_map, verifier.relevant_detection_types(enter.type))
     assert verifier.verify(source, hunt_map, enter, found, entered).success
-    assert next(item for item in entered if item.type == "map_exit_nest_button").y == 1310
+    assert next(item for item in entered if item.type == "map_exit_nest_button").y == 1295
+
+
+@pytest.mark.parametrize("width", [450, 900])
+@pytest.mark.parametrize("campaign_progress", [(True, True), (False, True)])
+def test_hunting_keeps_working_when_campaign_entry_disappears(
+    width: int, campaign_progress: tuple[bool, bool],
+) -> None:
+    from dino_bot.application import _hunt_destination_transitions
+    from dino_bot.planning import HuntPlanner
+    from dino_bot.verification import TargetChangedVerifier
+
+    height = round(width * 1600 / 900)
+    home = Frame(np.full((height, width, 3), 240, dtype=np.uint8))
+    hunt_map = Frame(cv2.resize(
+        cv2.imread(str(FIXTURES / "en-hunt-map.jpg")), (width, height)
+    ))
+    menu = Frame(cv2.resize(
+        cv2.imread(str(FIXTURES / "zh-hunt-destination.jpg")), (width, height)
+    ))
+    detector = GameUiDetector()
+    planner = HuntPlanner(
+        ("forest_recenter_button", "map_exit_nest_button", "hunt_confirm_button", "dinosaur"),
+        recenter_every=1,
+        map_settle_frames=1,
+        safe_margin=0,
+        anchor_exclusion_radius=0,
+    )
+    verifier = TargetChangedVerifier(
+        success_transitions=_hunt_destination_transitions(
+            {"forest_recenter_button": ("map_exit_nest_button",)}
+        ),
+        success_requires_target_absence=("forest_recenter_button",),
+    )
+
+    def control(kind: str, x: int, y: int) -> Detection:
+        return Detection(kind, round(x * width / 900), round(y * width / 900), 1)
+
+    forest = control("forest_recenter_button", 841, 1295)
+    anchor = control("map_center_egg", 450, 800)
+    exit_button = control("map_exit_nest_button", 841, 1295)
+    dinosaur = control("dinosaur", 500, 820)
+    entered_menus = 0
+    for cleared in campaign_progress:
+        target = planner.choose(home, [forest])
+        assert target is not None and target.type == "forest_recenter_button"
+        next_screen = hunt_map if cleared else menu
+        found = detector.detect_types(next_screen, verifier.relevant_detection_types(target.type))
+        assert verifier.verify(home, next_screen, target, [forest], found).success
+        planner.on_action_success(target.type)
+
+        if cleared:
+            assert {item.type for item in found} == {"map_exit_nest_button"}
+        else:
+            found = detector.detect_types(menu, planner.full_detection_types())
+            target = planner.choose(menu, found)
+            assert target is not None and target.type == "hunt_destination_enter"
+            successors = detector.detect_types(
+                hunt_map, verifier.relevant_detection_types(target.type)
+            )
+            assert verifier.verify(menu, hunt_map, target, found, successors).success
+            planner.on_action_success(target.type)
+            entered_menus += 1
+
+        for _ in range(4):
+            target = planner.choose(hunt_map, [anchor, exit_button, dinosaur])
+            if target is not None:
+                break
+        assert target is not None and target.type == "dinosaur"
+        planner.on_action_success(target.type)
+        target = planner.choose(hunt_map, [control("hunt_confirm_button", 451, 1412)])
+        assert target is not None and target.type == "hunt_confirm_button"
+        planner.on_action_success(target.type)
+
+        for _ in range(4):
+            target = planner.choose(hunt_map, [anchor, exit_button])
+            if target is not None:
+                break
+        assert target is not None and target.type == "map_exit_nest_button"
+        planner.on_action_success(target.type)
+
+    assert entered_menus == campaign_progress.count(False)
 
 
 def test_hunt_destination_requires_an_enabled_hunting_button() -> None:
@@ -340,7 +421,7 @@ def test_chinese_incubators_share_the_same_layout(page: str) -> None:
 
 @pytest.mark.parametrize("width", [450, 900])
 @pytest.mark.parametrize(
-    ("headroom", "expected"), [(8, "hatch_close_button"), (9, "hatch_all_button")]
+    ("headroom", "expected"), [(8, "hatch_label"), (9, "hatch_all_button")]
 )
 def test_population_headroom_controls_hatching_through_the_ui_pipeline(
     width: int, headroom: int, expected: str,

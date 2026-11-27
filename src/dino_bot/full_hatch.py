@@ -3499,8 +3499,9 @@ class FullHatchPlanner:
     def _hatch_all_headroom(self) -> int | None:
         """Dinosaurs one 全部孵化 may add before the population stop line.
 
-        Mirrors ``_population_limit_pending`` for workflows that use this
-        stop line in place of cave cleanup.
+        Mirrors ``_population_limit_pending``: only when that line can stop
+        hatching mid-visit does a batch need bounding; otherwise the single-egg
+        path would also have hatched every ready egg.
         """
 
         if (
@@ -4167,6 +4168,7 @@ class FullHatchPlanner:
             if target_type in (
                 hatch_feature.HATCH_BUTTON,
                 hatch_feature.HATCH_ALL_BUTTON,
+                hatch_feature.HOME_HATCH_ALL_BUTTON,
             ):
                 self._capacity_checked = False
                 self._hatch_capacity_check_pending = True
@@ -4631,8 +4633,11 @@ class FullHatchPlanner:
         # coordinate is only valid on the centred home map.  Route a resumed
         # or freshly started workflow through the existing bounded recovery
         # before the child can issue that unsafe/misplaced tap.
+        # The fixed home 全部孵化 HUD button is valid wherever the map sits, so
+        # it needs no centring; a pile tap still does (checked below).
         if (
             self._stage == "hatch"
+            and hatch_feature.HOME_HATCH_ALL_BUTTON not in by_type
             and is_home_screen(frame, detections)
             and not self._home_is_actionable(frame, detections)
         ):
@@ -4726,7 +4731,23 @@ class FullHatchPlanner:
                 return synthetic_target(HATCH_DETAIL_CLOSE, *detail_close)
             self._hatch_child.hatch_all_headroom = self._hatch_all_headroom()
             target = self._hatch_child.choose(frame, detections)
+            if (
+                target is not None
+                and target.type == hatch_feature.HOME_HATCH_ALL_BUTTON
+                and not self._capacity_checked
+            ):
+                self._begin_capacity_preflight("before first home 全部孵化")
+                return self._choose_current(frame, detections)
             if target is not None and target.type == hatch_feature.EGG_PILE:
+                if (
+                    hatch_feature.HOME_HATCH_ALL_BUTTON in by_type
+                    and not self._home_is_actionable(frame, detections)
+                    and not _pile_behind_hud_row(frame)
+                ):
+                    # The centring gate was skipped for the HUD button, but the
+                    # batch did not fit, so this pile tap still needs it.
+                    self._begin_home_recovery("egg pile tap needs a centred home")
+                    return self._choose_current(frame, detections)
                 if not self._capacity_checked:
                     self._begin_capacity_preflight(
                         "before first incubator access"
@@ -5367,8 +5388,9 @@ class FullHatchPlanner:
         if not is_home_screen(frame, detections):
             return False
         if hatch_feature.pile_action_button(frame) is not None:
-            # The HUD row can hide the pile. Opening the incubator still
-            # requires a usable pile tap point.
+            # Accepted behind the HUD row: hatching goes through the fixed
+            # 全部孵化 button and My Nest through the anchor. The pile itself
+            # is hidden, and the one pile tap path refuses to tap unmeasured.
             return True
         # `_home_pile_click_blocked` is gated on the centred test that just
         # failed, so it would be vacuously False here.  Measure the tap point

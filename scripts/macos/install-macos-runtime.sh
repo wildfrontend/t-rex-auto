@@ -10,6 +10,19 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
+check_runtime() {
+  [[ -x "${venv_root}/bin/python" ]] &&
+    "${venv_root}/bin/python" -I -B -c \
+      'import pip, numpy, cv2, mss, rapidocr, onnxruntime'
+}
+
+# A cancelled first installation can leave Python without pip or dependencies.
+# Launchers must check imports rather than treating the executable as ready.
+if [[ "${1:-}" == "--check" ]]; then
+  check_runtime
+  exit 0
+fi
+
 # Prefer 3.12/3.13: opencv-python-headless ships prebuilt wheels for them,
 # while newer interpreters may trigger a slow source build that needs Xcode.
 python_command=""
@@ -38,7 +51,13 @@ if [[ ! -x "${venv_root}/bin/python" ]]; then
   "${python_command}" -m venv "${venv_root}"
 fi
 
+if ! "${venv_root}/bin/python" -m pip --version >/dev/null 2>&1; then
+  echo "正在修復 macOS 執行環境的 pip……"
+  "${venv_root}/bin/python" -m ensurepip --upgrade
+fi
+
 "${venv_root}/bin/python" -m pip install --upgrade pip
 "${venv_root}/bin/python" -m pip install --editable "${app_root}"
+check_runtime
 
 echo "macOS runtime ready: ${venv_root}/bin/python"

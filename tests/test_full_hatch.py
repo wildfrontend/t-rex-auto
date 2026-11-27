@@ -4328,7 +4328,7 @@ def test_v3_full_workflow_bounds_a_batch_by_the_population_stop_line() -> None:
 
     target = planner.choose(frame(image), grid)
 
-    assert target is not None and target.type == hatch.CLOSE_BUTTON
+    assert target is not None and target.type == hatch.HATCH_LABEL
 
     planner._cave_population = planner.cull_threshold - 9
     target = planner.choose(frame(image), grid)
@@ -4463,7 +4463,7 @@ def test_centred_pile_behind_hud_button_is_still_measured() -> None:
     assert tap is not None and tap[1] < 1360  # never on the HUD button
 
 
-def test_incubator_entry_from_home_waits_for_capacity_preflight() -> None:
+def test_home_hud_hatch_all_waits_for_capacity_preflight() -> None:
     planner = make_full_planner()
     planner._child = planner._new_hatch()
     hatch_child = planner._child
@@ -4478,14 +4478,13 @@ def test_incubator_entry_from_home_waits_for_capacity_preflight() -> None:
     target = planner.choose(frame(image), home)
 
     assert planner._stage == "capacity_preflight"
-    assert target is None or target.type != hatch.EGG_PILE
+    assert target is None or target.type != hatch.HOME_HATCH_ALL_BUTTON
 
     planner._stage = "hatch"
     planner._child = hatch_child
     planner._capacity_checked = True
     target = planner.choose(frame(image), home)
-    assert target is not None and target.type == hatch.EGG_PILE
-    assert target.y < 1360
+    assert target is not None and target.type == hatch.HOME_HATCH_ALL_BUTTON
 
 
 @pytest.mark.parametrize(

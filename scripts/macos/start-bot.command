@@ -14,8 +14,8 @@ status_port="${2:-8765}"
 
 cd "${app_root}"
 
-if [[ ! -x "${runtime_python}" ]]; then
-  echo "第一次啟動：正在建立 macOS 執行環境。"
+if ! "${app_root}/scripts/install-macos-runtime.sh" --check >/dev/null 2>&1; then
+  echo "macOS 執行環境尚未完成安裝或缺少套件，正在安裝／修復……"
   "${app_root}/scripts/install-macos-runtime.sh"
 fi
 

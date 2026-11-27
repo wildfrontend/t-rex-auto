@@ -1412,7 +1412,7 @@ class HuntPlanner(TargetPlanner):
             fallback = Detection(
                 type=self.map_exit_type,
                 x=round(frame.width * 841 / 900),
-                y=round(frame.height * 1310 / 1600),
+                y=round(frame.height * 1295 / 1600),
                 confidence=0.7,
                 metadata={"detector": "map_landmark_fallback"},
             )
@@ -1591,6 +1591,9 @@ class HuntPlanner(TargetPlanner):
             self._stage = "action_cooldown"
             return None
 
+        # Before the campaign is cleared, Forest opens a destination menu.
+        # Afterwards it opens the collection map directly. Inspect every frame
+        # so clearing the campaign never leaves a cached menu step to wait for.
         if any(
             item.type in {HUNT_DESTINATION_CLOSE, HUNT_DESTINATION_ENTER}
             for item in detections
