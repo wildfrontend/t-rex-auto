@@ -28,6 +28,7 @@ cp -a \
   "${project_root}/config.py" \
   "${project_root}/config.json" \
   "${project_root}/pyproject.toml" \
+  "${project_root}/README.md" \
   "${project_root}/src" \
   "${project_root}/assets" \
   "${project_root}/tools" \
@@ -67,11 +68,14 @@ cp -a "${project_root}/scripts/windows/start-dashboard.cmd" "${package_root}/sta
 cp -a "${project_root}/instances.json" "${package_root}/instances.json"
 cp -a "${project_root}/使用教學.md" "${package_root}/使用教學.md"
 cp -a "${project_root}/新手啟動指南.md" "${package_root}/新手啟動指南.md"
+cp -a "${project_root}/CHANGELOG.md" "${package_root}/CHANGELOG.md"
 if [ -d "${project_root}/.agents" ]; then
   cp -a "${project_root}/.agents" "${package_root}/"
 fi
 
 find "${package_root}" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+# Development editable installs can leave metadata with an older version.
+find "${package_app}/src" -name "*.egg-info" -type d -prune -exec rm -rf {} + 2>/dev/null || true
 find "${package_root}" -name ".DS_Store" -delete 2>/dev/null || true
 
 # --- 出貨前檢查:Windows 腳本必須是 CRLF -------------------------------------
