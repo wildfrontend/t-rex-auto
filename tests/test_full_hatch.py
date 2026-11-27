@@ -2357,6 +2357,19 @@ def test_deep_basin_is_measured_by_its_base_not_its_floating_centroid() -> None:
     assert abs(base[1] - 1250) <= 2
 
 
+def test_tall_stone_pile_tap_lands_inside_front_eggs() -> None:
+    image = np.full((1600, 900, 3), 255, dtype=np.uint8)
+    image[1000:1400, 250:650] = cv2.imread(
+        str(FIXTURES / "s9-stone-pile-tall-eggs.png")
+    )
+
+    point = _egg_pile_safe_tap(Frame(image))
+
+    assert point is not None
+    assert 430 <= point[0] <= 470
+    assert 1200 <= point[1] <= 1240
+
+
 def test_shallow_incubator_nests_are_never_mistaken_for_the_basin() -> None:
     # The nests share the basin's exact hue and come within 19px of its width,
     # so only their depth separates them.

@@ -1223,7 +1223,9 @@ def _strip_split_by_button(
     return best
 
 
-def _egg_pile_base_center(frame: Frame) -> tuple[float, float] | None:
+def _egg_pile_base_center(
+    frame: Frame, *, for_tap: bool = False
+) -> tuple[float, float] | None:
     """Locate the stable base of the variable-looking home egg pile."""
 
     if frame.image.size == 0:
@@ -1235,6 +1237,7 @@ def _egg_pile_base_center(frame: Frame) -> tuple[float, float] | None:
     cyan = cv2.inRange(hsv, (75, 70, 70), (105, 255, 255))
     count, _, stats, centers = cv2.connectedComponentsWithStats(cyan)
     candidates: list[tuple[float, float]] = []
+    outlined_eggs: set[tuple[float, float]] = set()
     if button is not None:
         behind = _pile_behind_button(stats, centers, button, scale)
         if behind is not None:
@@ -1261,9 +1264,19 @@ def _egg_pile_base_center(frame: Frame) -> tuple[float, float] | None:
             # A deep bowl of water. Its centroid floats in the middle of the
             # basin rather than on the map anchor, so report the bottom edge
             # the flat-strip case measures directly.
-            candidates.append((float(center_x), float(y + height)))
+            anchor = (float(center_x), float(y + height))
+            candidates.append(anchor)
+            # A full stone pile can match the deep basin by size, but its
+            # cyan pixels trace the egg shells instead of filling the bowl.
+            if area < width * height * 0.15:
+                outlined_eggs.add(anchor)
     if candidates:
-        return max(candidates, key=lambda center: center[1])
+        anchor = max(candidates, key=lambda center: center[1])
+        if for_tap and anchor in outlined_eggs:
+            # Aim just inside the bottom of the shell outlines. Keep the
+            # original anchor for camera measurements.
+            return anchor[0], anchor[1] + (hatch_feature.HOME_PILE_TAP_OFFSET_PX - 15) * scale
+        return anchor
     blue_stone = _blue_stone_base_center(frame)
     if blue_stone is not None:
         return blue_stone
@@ -1290,7 +1303,7 @@ def _egg_pile_safe_tap(frame: Frame) -> tuple[int, int] | None:
     on the large middle egg across the observed centred positions.
     """
 
-    pile = _egg_pile_base_center(frame)
+    pile = _egg_pile_base_center(frame, for_tap=True)
     if pile is None:
         return None
     scale = frame.width / 900.0
