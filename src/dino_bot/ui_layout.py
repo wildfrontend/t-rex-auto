@@ -21,6 +21,8 @@ from .models import BoundingBox, Detection, Frame, Image
 
 ASSETS = Path(__file__).with_name("ui_assets")
 REFERENCE_SIZE = (900, 1600)
+HUNT_DESTINATION_CLOSE = "hunt_destination_close"
+HUNT_DESTINATION_ENTER = "hunt_destination_enter"
 
 
 @lru_cache(maxsize=1)
@@ -250,8 +252,7 @@ class GameUiDetector:
         profile = self._foreground
         allowed = set(profile.get("markers", {}))
         if profile.get("name") == "incubator":
-            # Ready-egg labels belong to the foreground grid. Keep their
-            # template matches when population headroom rules out Hatch All.
+            # Ready-egg labels can help estimate the claimed batch size.
             allowed.add("hatch_label")
         allowed.update({"hatch_incubator_full_toast", "hatch_autoplace_unavailable"})
         allowed.update(self._verified_controls)

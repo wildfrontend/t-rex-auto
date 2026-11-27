@@ -1,5 +1,41 @@
 [
   {
+    "name": "hunt-destination",
+    "source": "tests/fixtures/ui/zh-hunt-destination.jpg",
+    "anchors": [
+      {
+        "file": "hunt-destination-0.png",
+        "point": [130, 459]
+      },
+      {
+        "file": "hunt-destination-1.png",
+        "point": [173, 567],
+        "max_error": 28
+      },
+      {
+        "file": "hunt-destination-2.png",
+        "point": [346, 816],
+        "max_error": 30
+      },
+      {
+        "file": "hunt-destination-3.png",
+        "point": [423, 1175]
+      }
+    ],
+    "markers": {
+      "hunt_destination_close": [450, 1202]
+    },
+    "controls": [
+      {
+        "type": "hunt_destination_enter",
+        "point": [634, 686],
+        "sample": [575, 670, 604, 704],
+        "hsv": [[12, 90, 170], [40, 255, 255]],
+        "min_ratio": 0.7
+      }
+    ]
+  },
+  {
     "name": "settings",
     "source": "tests/fixtures/ui/ja-settings.jpg",
     "anchors": [
@@ -1164,7 +1200,7 @@
     "markers": {
       "map_exit_nest_button": [
         841,
-        1295
+        1310
       ],
       "mailbox_button": [
         841,

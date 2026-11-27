@@ -162,6 +162,78 @@ def test_scoped_verification_and_resolution_mapping() -> None:
     assert (found[0].x, found[0].y) == (540, 1692)
 
 
+@pytest.mark.parametrize("width", [450, 900])
+def test_hunt_destination_continues_into_the_collect_map(width: int) -> None:
+    from dino_bot.application import _hunt_destination_transitions
+    from dino_bot.planning import HuntPlanner
+    from dino_bot.verification import TargetChangedVerifier
+
+    image = cv2.imread(str(FIXTURES / "zh-hunt-destination.jpg"))
+    source = Frame(cv2.resize(image, (width, round(width * 1600 / 900))))
+    detector = CompositeDetector(
+        OpenCvDetector(ROOT / "assets/manifest.json"),
+        GameUiDetector(),
+        reference_size=(900, 1600),
+    )
+    planner = HuntPlanner(("forest_recenter_button", "dinosaur"))
+    verifier = TargetChangedVerifier(
+        success_transitions=_hunt_destination_transitions(
+            {"forest_recenter_button": ("map_exit_nest_button",)}
+        ),
+        success_requires_target_absence=("forest_recenter_button",),
+    )
+    forest = planner.choose(source, [Detection("forest_recenter_button", 840, 1295, 1)])
+    assert forest is not None and forest.type == "forest_recenter_button"
+
+    forest_successors = detector.detect_types(
+        source, verifier.relevant_detection_types(forest.type)
+    )
+    assert verifier.verify(source, source, forest, [], forest_successors).success
+
+    found = detector.detect_types(source, planner.full_detection_types())
+    assert {item.type for item in found} == {"hunt_destination_close", "hunt_destination_enter"}
+    enter = planner.choose(source, found)
+    assert enter is not None and enter.type == "hunt_destination_enter"
+    assert (enter.x, enter.y) == (round(634 * width / 900), round(686 * width / 900))
+    assert not verifier.verify(source, source, enter, found, found).success
+
+    hunt_map = Frame(cv2.imread(str(FIXTURES / "en-hunt-map.jpg")))
+    entered = detector.detect_types(hunt_map, verifier.relevant_detection_types(enter.type))
+    assert verifier.verify(source, hunt_map, enter, found, entered).success
+    assert next(item for item in entered if item.type == "map_exit_nest_button").y == 1310
+
+
+def test_hunt_destination_requires_an_enabled_hunting_button() -> None:
+    from dino_bot.planning import HuntPlanner
+
+    image = cv2.imread(str(FIXTURES / "zh-hunt-destination.jpg"))
+    image[670:704, 575:604] = 140
+    source = Frame(image)
+    found = GameUiDetector().detect(source)
+
+    assert {item.type for item in found} == {"hunt_destination_close"}
+    assert HuntPlanner(("dinosaur",)).choose(source, found) is None
+    assert GameUiDetector().detect(Frame((image * 0.4).astype(np.uint8))) == []
+
+
+def test_home_recovery_uses_the_destination_menu_for_its_forest_round_trip() -> None:
+    from dino_bot.full_hatch import (
+        RECOVERY_DETECTION_TYPES,
+        RECOVERY_FOREST,
+        HatchHomeRecoveryPlanner,
+    )
+
+    source = Frame(cv2.imread(str(FIXTURES / "zh-hunt-destination.jpg")))
+    found = GameUiDetector().detect_types(source, RECOVERY_DETECTION_TYPES)
+    recovery = HatchHomeRecoveryPlanner()
+    target = recovery.choose(source, found)
+    assert target is not None and target.type == "hunt_destination_close"
+
+    recovery.on_action_success(RECOVERY_FOREST)
+    target = recovery.choose(source, found)
+    assert target is not None and target.type == "hunt_destination_enter"
+
+
 def test_foreground_selection_hides_legacy_background_templates() -> None:
     class BackgroundDetector:
         def detect(self, frame):
@@ -268,7 +340,7 @@ def test_chinese_incubators_share_the_same_layout(page: str) -> None:
 
 @pytest.mark.parametrize("width", [450, 900])
 @pytest.mark.parametrize(
-    ("headroom", "expected"), [(8, "hatch_label"), (9, "hatch_all_button")]
+    ("headroom", "expected"), [(8, "hatch_close_button"), (9, "hatch_all_button")]
 )
 def test_population_headroom_controls_hatching_through_the_ui_pipeline(
     width: int, headroom: int, expected: str,
